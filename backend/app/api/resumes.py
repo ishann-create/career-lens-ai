@@ -5,7 +5,11 @@ from typing import Annotated
 from fastapi import APIRouter, File, HTTPException, UploadFile, status
 from pydantic import BaseModel
 
-from app.services.resume_parser import ResumeParsingError, extract_resume_text
+from app.services.resume_parser import (
+    ResumeParsingError,
+    extract_docx_text,
+    extract_resume_text,
+)
 
 router = APIRouter(prefix="/api/v1/resumes", tags=["resumes"])
 MAX_UPLOAD_SIZE = 5 * 1024 * 1024
@@ -18,10 +22,10 @@ PAYLOAD_TOO_LARGE_STATUS = getattr(
 
 
 class ResumeExtractionResponse(BaseModel):
-    """Structured summary returned after extracting a PDF resume."""
+    """Structured summary returned after extracting a resume."""
 
     filename: str
-    page_count: int
+    page_count: int | None
     character_count: int
     word_count: int
     extracted_text: str
@@ -29,34 +33,47 @@ class ResumeExtractionResponse(BaseModel):
 
 @router.post("/extract", response_model=ResumeExtractionResponse)
 async def extract_resume(
-    file: Annotated[UploadFile, File(description="PDF resume, up to 5 MB")],
+    file: Annotated[
+        UploadFile,
+        File(description="PDF or DOCX resume, up to 5 MB"),
+    ],
 ) -> ResumeExtractionResponse:
-    """Validate an uploaded PDF and return its extracted text and counts."""
+    """Validate an uploaded PDF or DOCX and return extracted text and counts."""
     try:
-        if file.content_type != "application/pdf":
+        filename = file.filename or "upload"
+        file_extension = (
+            filename.rsplit(".", 1)[-1].lower() if "." in filename else ""
+        )
+        if file_extension not in {"pdf", "docx"}:
             raise HTTPException(
                 status_code=status.HTTP_415_UNSUPPORTED_MEDIA_TYPE,
-                detail="Only PDF files are accepted.",
+                detail="Only PDF and DOCX files are accepted.",
             )
 
         # Read one byte beyond the limit so oversized uploads are detected
         # without buffering an arbitrarily large request in memory.
-        pdf_bytes = bytearray()
-        while len(pdf_bytes) <= MAX_UPLOAD_SIZE:
-            remaining = MAX_UPLOAD_SIZE + 1 - len(pdf_bytes)
+        document_bytes = bytearray()
+        while len(document_bytes) <= MAX_UPLOAD_SIZE:
+            remaining = MAX_UPLOAD_SIZE + 1 - len(document_bytes)
             chunk = await file.read(min(READ_CHUNK_SIZE, remaining))
             if not chunk:
                 break
-            pdf_bytes.extend(chunk)
+            document_bytes.extend(chunk)
 
-        if len(pdf_bytes) > MAX_UPLOAD_SIZE:
+        if len(document_bytes) > MAX_UPLOAD_SIZE:
             raise HTTPException(
                 status_code=PAYLOAD_TOO_LARGE_STATUS,
-                detail="The PDF must be no larger than 5 MB.",
+                detail="The document must be no larger than 5 MB.",
             )
 
         try:
-            page_count, extracted_text = extract_resume_text(bytes(pdf_bytes))
+            if file_extension == "pdf":
+                page_count, extracted_text = extract_resume_text(
+                    bytes(document_bytes)
+                )
+            else:
+                page_count = None
+                extracted_text = extract_docx_text(bytes(document_bytes))
         except ResumeParsingError as error:
             raise HTTPException(
                 status_code=status.HTTP_400_BAD_REQUEST,
@@ -64,7 +81,7 @@ async def extract_resume(
             ) from error
 
         return ResumeExtractionResponse(
-            filename=file.filename or "upload.pdf",
+            filename=filename,
             page_count=page_count,
             character_count=len(extracted_text),
             word_count=len(extracted_text.split()),

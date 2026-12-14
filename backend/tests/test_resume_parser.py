@@ -4,6 +4,8 @@ import asyncio
 from io import BytesIO
 
 import httpx
+from docx import Document
+from docx.enum.section import WD_SECTION
 from pypdf import PdfWriter
 from pypdf.generic import (
     ArrayObject,
@@ -70,6 +72,26 @@ def make_pdf(text: str | None = "Synthetic resume text") -> bytes:
     return output.getvalue()
 
 
+def make_docx(paragraphs: list[str] | None = None) -> bytes:
+    """Build a synthetic DOCX document entirely in memory."""
+    document = Document()
+    for paragraph in paragraphs or []:
+        document.add_paragraph(paragraph)
+
+    output = BytesIO()
+    document.save(output)
+    return output.getvalue()
+
+
+def post_docx(content: bytes, filename: str = "resume.docx") -> httpx.Response:
+    """Upload synthetic DOCX bytes to the resume extraction endpoint."""
+    return post_upload(
+        filename,
+        content,
+        "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+    )
+
+
 def test_extracts_text_from_valid_pdf():
     response = post_upload("resume.pdf", make_pdf(), "application/pdf")
 
@@ -125,11 +147,124 @@ def test_rejects_pdf_without_extractable_text():
 
 
 def test_rejects_pdf_content_with_wrong_filename_extension():
-    response = post_upload("resume.txt", make_pdf(), "application/pdf")
-    assert response.status_code == 200
-    assert response.json()["filename"] == "resume.txt"
+    response = post_upload(
+        "resume.txt",
+        make_pdf(),
+        "application/pdf"
+    )
+
+    assert response.status_code == 415
+    assert "detail" in response.json()
+    assert response.json()["detail"]
 
 
 def test_rejects_non_pdf_bytes_even_when_named_pdf():
     response = post_upload("resume.pdf", b"plain text", "application/pdf")
+    assert response.status_code == 400
+
+
+def test_extracts_docx_paragraphs_and_returns_null_page_count():
+    response = post_docx(make_docx(["Synthetic resume", "Second paragraph"]))
+
+    assert response.status_code == 200
+    assert response.json() == {
+        "filename": "resume.docx",
+        "page_count": None,
+        "character_count": len("Synthetic resume\nSecond paragraph"),
+        "word_count": 4,
+        "extracted_text": "Synthetic resume\nSecond paragraph",
+    }
+
+
+def test_extracts_docx_table_cells():
+    document = Document()
+    table = document.add_table(rows=2, cols=2)
+    table.cell(0, 0).text = "Python"
+    table.cell(0, 1).text = "Advanced"
+    table.cell(1, 0).text = "SQL"
+    table.cell(1, 1).text = "Intermediate"
+    output = BytesIO()
+    document.save(output)
+
+    response = post_docx(output.getvalue())
+
+    assert response.status_code == 200
+    assert response.json()["extracted_text"] == (
+        "Python | Advanced\nSQL | Intermediate"
+    )
+
+
+def test_extracts_docx_headings_bullets_headers_and_footers():
+    document = Document()
+    document.add_heading("Professional Experience", level=1)
+    document.add_paragraph("Engineer at Example Company")
+    document.add_paragraph("Designed reliable APIs", style="List Bullet")
+    document.add_section(WD_SECTION.NEW_PAGE)
+    document.add_heading("Education", level=1)
+    document.add_paragraph("Bachelor of Science")
+    document.sections[0].header.paragraphs[0].text = "Synthetic Candidate"
+    document.sections[0].footer.paragraphs[0].text = "Contact details"
+    output = BytesIO()
+    document.save(output)
+
+    response = post_docx(output.getvalue())
+
+    assert response.status_code == 200
+    extracted_text = response.json()["extracted_text"]
+    assert "Professional Experience" in extracted_text
+    assert "Engineer at Example Company" in extracted_text
+    assert "Designed reliable APIs" in extracted_text
+    assert "Education" in extracted_text
+    assert "Bachelor of Science" in extracted_text
+    assert "Synthetic Candidate" in extracted_text
+    assert "Contact details" in extracted_text
+
+
+def test_rejects_empty_docx_upload():
+    response = post_docx(b"")
+    assert response.status_code == 400
+
+
+def test_rejects_corrupted_docx():
+    response = post_docx(b"PK\x03\x04not a complete DOCX archive")
+    assert response.status_code == 400
+
+
+def test_rejects_password_protected_docx_container():
+    encrypted_office_signature = b"\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1"
+    response = post_docx(encrypted_office_signature + b"encrypted package")
+
+    assert response.status_code == 400
+    assert "Password-protected" in response.json()["detail"]
+
+
+def test_rejects_empty_docx_document():
+    response = post_docx(make_docx())
+    assert response.status_code == 400
+    assert "no readable text" in response.json()["detail"]
+
+
+def test_rejects_docx_with_incorrect_extension():
+    response = post_docx(make_docx(["Resume content"]), "resume.pdf")
+    assert response.status_code == 400
+
+
+def test_rejects_non_docx_content_disguised_as_docx():
+    response = post_docx(b"This is plain text, not a DOCX package")
+    assert response.status_code == 400
+
+
+def test_rejects_oversized_docx_upload():
+    oversized_docx = b"PK\x03\x04" + b"x" * (5 * 1024 * 1024)
+    response = post_docx(oversized_docx)
+    assert response.status_code == 413
+
+
+def test_rejects_legacy_doc_extension():
+    response = post_upload("resume.doc", b"legacy Word file", "application/msword")
+    assert response.status_code == 415
+
+
+def test_rejects_pdf_content_disguised_as_docx():
+    response = post_docx(make_pdf())
     assert response.status_code == 400
