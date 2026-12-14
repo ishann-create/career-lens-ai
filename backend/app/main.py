@@ -1,4 +1,5 @@
 from fastapi import FastAPI
+from app.api.embeddings import router as embeddings_router
 from app.api.resumes import router as resumes_router
 
 app = FastAPI(
@@ -8,6 +9,7 @@ app = FastAPI(
 )
 
 app.include_router(resumes_router)
+app.include_router(embeddings_router)
 
 
 @app.get("/")
