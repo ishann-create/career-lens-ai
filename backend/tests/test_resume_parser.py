@@ -105,6 +105,13 @@ def test_extracts_text_from_valid_pdf():
         "cleaned_text": "Synthetic resume text",
         "cleaned_character_count": len("Synthetic resume text"),
         "cleaned_word_count": 3,
+        "skills": {category: [] for category in (
+            "programming_languages", "frontend", "backend", "databases",
+            "cloud", "devops", "ai_ml", "data_science", "tools",
+            "mobile_development", "testing", "operating_systems",
+        )},
+        "all_skills": [],
+        "total_skills": 0,
     }
 
 
@@ -179,6 +186,13 @@ def test_extracts_docx_paragraphs_and_returns_null_page_count():
         "cleaned_text": "Synthetic resume\nSecond paragraph",
         "cleaned_character_count": len("Synthetic resume\nSecond paragraph"),
         "cleaned_word_count": 4,
+        "skills": {category: [] for category in (
+            "programming_languages", "frontend", "backend", "databases",
+            "cloud", "devops", "ai_ml", "data_science", "tools",
+            "mobile_development", "testing", "operating_systems",
+        )},
+        "all_skills": [],
+        "total_skills": 0,
     }
 
 

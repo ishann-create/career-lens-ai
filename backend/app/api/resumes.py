@@ -10,6 +10,7 @@ from app.services.resume_parser import (
     extract_docx_text,
     extract_resume_text,
 )
+from app.services.skill_extractor import extract_skills
 from app.services.text_preprocessor import clean_resume_text
 
 router = APIRouter(prefix="/api/v1/resumes", tags=["resumes"])
@@ -33,6 +34,9 @@ class ResumeExtractionResponse(BaseModel):
     cleaned_text: str
     cleaned_character_count: int
     cleaned_word_count: int
+    skills: dict[str, list[str]]
+    all_skills: list[str]
+    total_skills: int
 
 
 @router.post("/extract", response_model=ResumeExtractionResponse)
@@ -85,6 +89,7 @@ async def extract_resume(
             ) from error
 
         cleaned_text = clean_resume_text(extracted_text)
+        skill_results = extract_skills(cleaned_text)
 
         return ResumeExtractionResponse(
             filename=filename,
@@ -95,6 +100,9 @@ async def extract_resume(
             cleaned_text=cleaned_text,
             cleaned_character_count=len(cleaned_text),
             cleaned_word_count=len(cleaned_text.split()),
+            skills=skill_results["skills"],
+            all_skills=skill_results["all_skills"],
+            total_skills=skill_results["total_skills"],
         )
     finally:
         await file.close()
