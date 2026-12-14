@@ -13,6 +13,7 @@ from app.services.text_chunker import (
     MODEL_MAX_SEQUENCE_LENGTH,
     MODEL_NAME,
     TextChunk,
+    TokenizerOffsetMappingError,
     chunk_text,
     count_tokens,
     get_tokenizer,
@@ -356,6 +357,10 @@ def generate_document_embedding(
             tokenizer=active_tokenizer,
             max_sequence_length=active_settings.max_sequence_length,
         )
+    except TokenizerOffsetMappingError as error:
+        raise EmbeddingTokenizerError(
+            f"Text chunking failed: {error}"
+        ) from error
     except Exception as error:
         raise EmbeddingTokenizerError(
             "Text chunking failed for the configured tokenizer."

@@ -452,11 +452,25 @@ def test_tokenizer_without_offsets_fails_clearly(
     settings: EmbeddingSettings,
 ):
     class TokenizerWithoutOffsets(FakeTokenizer):
-        def __call__(self, text, *, add_special_tokens, return_offsets_mapping, truncation):
-            del add_special_tokens, return_offsets_mapping, truncation
+        def __call__(
+            self,
+            text,
+            *,
+            add_special_tokens,
+            return_offsets_mapping,
+            truncation,
+            verbose,
+        ):
+            del add_special_tokens, return_offsets_mapping, truncation, verbose
             return {"input_ids": [1, 2]}
 
-    with pytest.raises(embedding_service.EmbeddingTokenizerError, match="chunking failed"):
+    with pytest.raises(
+        embedding_service.EmbeddingTokenizerError,
+        match=(
+            "Text chunking failed: The tokenizer must support offset mappings; "
+            "use a fast tokenizer"
+        ),
+    ):
         generate_document_embedding(
             "Python and FastAPI",
             model=FakeEmbeddingModel(),

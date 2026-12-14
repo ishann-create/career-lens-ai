@@ -2,6 +2,7 @@
 
 import json
 import re
+from dataclasses import dataclass
 from functools import lru_cache
 from pathlib import Path
 from typing import Any
@@ -35,6 +36,16 @@ _WORD_BOUNDARY_END = r"(?![A-Za-z0-9_])"
 
 class SkillDictionaryError(ValueError):
     """Raised when the skill catalog is malformed or has conflicting aliases."""
+
+
+@dataclass(frozen=True)
+class SkillMention:
+    """One recognized canonical skill occurrence and its text positions."""
+
+    category: str
+    name: str
+    start: int
+    end: int
 
 
 def validate_skill_dictionary(dictionary: Any) -> None:
@@ -204,15 +215,10 @@ def _has_ambiguity_context(
     return context_pattern.search(text[line_start:line_end]) is not None
 
 
-def extract_skills(text: str) -> dict[str, Any]:
-    """Find explicit catalog skills and return categorized canonical names.
-
-    This function accepts cleaned resume text or job description text. It
-    reports mentions only and does not infer proficiency or experience.
-    """
-    categorized_skills = {category: set() for category in SKILL_CATEGORIES}
+def find_skill_mentions(text: str) -> list[SkillMention]:
+    """Return catalog-matched skill mentions with positions in the input text."""
     if not text or not text.strip():
-        return _format_skill_results(categorized_skills)
+        return []
 
     # Mask emails first so their domain portion is not mistaken for a URL.
     searchable_text = _EMAIL_PATTERN.sub(" ", text)
@@ -238,22 +244,43 @@ def extract_skills(text: str) -> dict[str, Any]:
 
     # Process longer occurrences first. A short skill embedded in a longer
     # skill name is ignored, while a separate mention elsewhere is preserved.
-    accepted_mentions: list[tuple[int, int, str]] = []
+    accepted_mentions: list[SkillMention] = []
     for start, end, category, canonical_name in sorted(
         candidates,
         key=lambda candidate: (candidate[1] - candidate[0], -candidate[0]),
         reverse=True,
     ):
         is_inside_longer_skill = any(
-            start >= longer_start
-            and end <= longer_end
-            and canonical_name != longer_name
-            for longer_start, longer_end, longer_name in accepted_mentions
+            start >= mention.start
+            and end <= mention.end
+            and canonical_name != mention.name
+            for mention in accepted_mentions
         )
         if is_inside_longer_skill:
             continue
-        categorized_skills[category].add(canonical_name)
-        accepted_mentions.append((start, end, canonical_name))
+        accepted_mentions.append(
+            SkillMention(category, canonical_name, start, end)
+        )
+
+    unique_mentions = {
+        (mention.category, mention.name, mention.start, mention.end): mention
+        for mention in accepted_mentions
+    }
+    return sorted(
+        unique_mentions.values(),
+        key=lambda mention: (mention.start, mention.end, mention.name.casefold()),
+    )
+
+
+def extract_skills(text: str) -> dict[str, Any]:
+    """Find explicit catalog skills and return categorized canonical names.
+
+    This function accepts cleaned resume text or job description text. It
+    reports mentions only and does not infer proficiency or experience.
+    """
+    categorized_skills = {category: set() for category in SKILL_CATEGORIES}
+    for mention in find_skill_mentions(text):
+        categorized_skills[mention.category].add(mention.name)
 
     return _format_skill_results(categorized_skills)
 

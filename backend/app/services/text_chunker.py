@@ -28,6 +28,10 @@ class TextChunk:
     end_token: int
 
 
+class TokenizerOffsetMappingError(ValueError):
+    """Raised when the tokenizer cannot map tokens back to source text."""
+
+
 @lru_cache(maxsize=8)
 def get_tokenizer(
     local_files_only: bool = False,
@@ -90,7 +94,7 @@ def _tokenize_with_offsets(
     offsets = encoded.get("offset_mapping")
 
     if offsets is None:
-        raise ValueError(
+        raise TokenizerOffsetMappingError(
             "The tokenizer must support offset mappings; use a fast tokenizer."
         )
     if len(token_ids) != len(offsets):
