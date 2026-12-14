@@ -1,0 +1,40 @@
+# Python
+__pycache__/
+*.pyc
+*.pyo
+.venv/
+venv/
+.pytest_cache/
+
+# Environment variables and secrets
+.env
+.env.*
+!.env.example
+
+# Frontend
+node_modules/
+dist/
+
+# Private user documents
+uploads/
+private_data/
+resumes/
+
+# Local databases
+*.db
+*.sqlite3
+
+# Downloaded AI models
+models_cache/
+*.gguf
+*.safetensors
+
+# Logs
+*.log
+
+# Jupyter notebooks cache
+.ipynb_checkpoints/
+
+# Operating system files
+.DS_Store
+Thumbs.db
