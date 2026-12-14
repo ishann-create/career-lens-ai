@@ -10,6 +10,7 @@ from app.services.resume_parser import (
     extract_docx_text,
     extract_resume_text,
 )
+from app.services.text_preprocessor import clean_resume_text
 
 router = APIRouter(prefix="/api/v1/resumes", tags=["resumes"])
 MAX_UPLOAD_SIZE = 5 * 1024 * 1024
@@ -29,6 +30,9 @@ class ResumeExtractionResponse(BaseModel):
     character_count: int
     word_count: int
     extracted_text: str
+    cleaned_text: str
+    cleaned_character_count: int
+    cleaned_word_count: int
 
 
 @router.post("/extract", response_model=ResumeExtractionResponse)
@@ -80,12 +84,17 @@ async def extract_resume(
                 detail=str(error),
             ) from error
 
+        cleaned_text = clean_resume_text(extracted_text)
+
         return ResumeExtractionResponse(
             filename=filename,
             page_count=page_count,
             character_count=len(extracted_text),
             word_count=len(extracted_text.split()),
             extracted_text=extracted_text,
+            cleaned_text=cleaned_text,
+            cleaned_character_count=len(cleaned_text),
+            cleaned_word_count=len(cleaned_text.split()),
         )
     finally:
         await file.close()

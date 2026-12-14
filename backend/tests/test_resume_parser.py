@@ -102,6 +102,9 @@ def test_extracts_text_from_valid_pdf():
         "character_count": len("Synthetic resume text"),
         "word_count": 3,
         "extracted_text": "Synthetic resume text",
+        "cleaned_text": "Synthetic resume text",
+        "cleaned_character_count": len("Synthetic resume text"),
+        "cleaned_word_count": 3,
     }
 
 
@@ -173,6 +176,9 @@ def test_extracts_docx_paragraphs_and_returns_null_page_count():
         "character_count": len("Synthetic resume\nSecond paragraph"),
         "word_count": 4,
         "extracted_text": "Synthetic resume\nSecond paragraph",
+        "cleaned_text": "Synthetic resume\nSecond paragraph",
+        "cleaned_character_count": len("Synthetic resume\nSecond paragraph"),
+        "cleaned_word_count": 4,
     }
 
 
