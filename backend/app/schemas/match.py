@@ -1,5 +1,6 @@
 ﻿"""Public response model for resume-job matching."""
 from pydantic import BaseModel
+from app.schemas.skill_gap import SkillGapAnalysis
 
 class ExperienceMatch(BaseModel):
     required_min_years: float | None
@@ -41,3 +42,5 @@ class MatchResponse(BaseModel):
     embedding: EmbeddingMetadata
     warnings: list[str]
     disclaimer: str
+    skill_gap_analysis: SkillGapAnalysis
+

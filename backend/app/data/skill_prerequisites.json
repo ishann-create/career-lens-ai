@@ -1,0 +1,15 @@
+﻿{
+  "FastAPI": ["Python"], "Django": ["Python"], "Flask": ["Python"],
+  "React": ["JavaScript"], "Next.js": ["React"], "Angular": ["TypeScript"],
+  "Vue.js": ["JavaScript"], "TypeScript": ["JavaScript"], "Node.js": ["JavaScript"],
+  "Express.js": ["Node.js"], "NestJS": ["Node.js", "TypeScript"],
+  "PostgreSQL": ["SQL"], "MySQL": ["SQL"], "Microsoft SQL Server": ["SQL"],
+  "Kubernetes": ["Docker"], "Helm": ["Kubernetes"], "Terraform": ["AWS"],
+  "Ansible": ["Linux"], "PyTorch": ["Python"], "TensorFlow": ["Python"],
+  "Scikit-learn": ["Python"], "Keras": ["TensorFlow"], "Hugging Face": ["Python"],
+  "Spring Boot": ["Java"], "Maven": ["Java"], "Gradle": ["Java"],
+  "React Native": ["React", "JavaScript"], "Flutter": ["Dart"],
+  "GitHub Actions": ["Git", "CI/CD"], "GitLab CI/CD": ["Git", "CI/CD"],
+  "Argo CD": ["Kubernetes"], "Prometheus": ["Linux"], "Grafana": ["Prometheus"],
+  "PySpark": ["Python", "Apache Spark"], "XGBoost": ["Scikit-learn"]
+}

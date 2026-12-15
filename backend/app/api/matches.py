@@ -6,6 +6,7 @@ from starlette.concurrency import run_in_threadpool
 from app.schemas.job import JobAnalysisRequest
 from app.schemas.match import EmbeddingMetadata, ExperienceMatch, MatchResponse
 from app.services.matching_engine import analyze_resume_job_match
+from app.services.skill_gap_analyzer import analyze_skill_gaps
 from app.services.resume_parser import ResumeParsingError
 from app.services.resume_processor import ResumeUploadError, process_resume_upload
 
@@ -38,4 +39,6 @@ async def analyze_match(
                                          available=result.embedding_available)
     for key in ("required_min_years", "required_max_years", "model_name", "dimension", "resume_chunks", "job_chunks", "embedding_available"):
         data.pop(key, None)
+    data["skill_gap_analysis"] = analyze_skill_gaps(result)
     return MatchResponse(**data)
+
