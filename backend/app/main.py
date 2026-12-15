@@ -5,6 +5,7 @@ from fastapi.responses import JSONResponse
 from app.api.embeddings import router as embeddings_router
 from app.api.jobs import router as jobs_router
 from app.api.matches import router as matches_router
+from app.api.recommendations import router as recommendations_router
 from app.api.resumes import router as resumes_router
 
 app = FastAPI(
@@ -17,6 +18,7 @@ app.include_router(resumes_router)
 app.include_router(embeddings_router)
 app.include_router(jobs_router)
 app.include_router(matches_router)
+app.include_router(recommendations_router)
 
 
 @app.exception_handler(RequestValidationError)
@@ -25,7 +27,7 @@ async def sanitize_job_validation_errors(
     error: RequestValidationError,
 ) -> JSONResponse:
     """Avoid echoing submitted job text in job-request validation errors."""
-    if request.url.path in {"/api/v1/jobs/analyze", "/api/v1/matches/analyze"}:
+    if request.url.path in {"/api/v1/jobs/analyze", "/api/v1/matches/analyze", "/api/v1/recommendations/analyze"}:
         safe_errors = [
             {
                 "loc": item.get("loc", ()),
