@@ -81,7 +81,7 @@ function DesignSystemPage() {
         </Container>
       </header>
 
-      <main>
+      <main id="main-content" tabIndex={-1}>
         <Container className="max-w-6xl pb-16">
           <div className="border-b border-border py-10 sm:py-12">
             <p className="text-xs font-medium uppercase tracking-[0.12em] text-muted">CareerLens AI · Interface standards</p>
