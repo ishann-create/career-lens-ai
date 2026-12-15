@@ -1,7 +1,7 @@
-import DesignSystemPage from './pages/DesignSystemPage'
+import LandingPage from './pages/LandingPage'
 
 function App() {
-  return <DesignSystemPage />
+  return <LandingPage />
 }
 
 export default App
