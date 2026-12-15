@@ -1,0 +1,41 @@
+﻿"""Multipart resume and job-description matching endpoint."""
+from typing import Annotated
+from fastapi import APIRouter, File, Form, HTTPException, UploadFile, status
+from pydantic import ValidationError
+from starlette.concurrency import run_in_threadpool
+from app.schemas.job import JobAnalysisRequest
+from app.schemas.match import EmbeddingMetadata, ExperienceMatch, MatchResponse
+from app.services.matching_engine import analyze_resume_job_match
+from app.services.resume_parser import ResumeParsingError
+from app.services.resume_processor import ResumeUploadError, process_resume_upload
+
+router = APIRouter(prefix="/api/v1/matches", tags=["matches"])
+
+@router.post("/analyze", response_model=MatchResponse)
+async def analyze_match(
+    file: Annotated[UploadFile, File(description="PDF or DOCX resume, up to 5 MB")],
+    job_description: Annotated[str, Form(min_length=20, max_length=20_000)],
+    job_title: Annotated[str | None, Form(max_length=200)] = None,
+) -> MatchResponse:
+    """Analyze uploaded resume against one validated job description."""
+    try:
+        job = JobAnalysisRequest(job_title=job_title, job_description=job_description)
+    except ValidationError as error:
+        details = [{"loc": item.get("loc", ()), "msg": item.get("msg", "Invalid value."), "type": item.get("type", "value_error")} for item in error.errors()]
+        raise HTTPException(status_code=422, detail=details) from error
+    try:
+        resume = await process_resume_upload(file)
+    except ResumeUploadError as error:
+        raise HTTPException(status_code=error.status_code, detail=str(error)) from error
+    except ResumeParsingError as error:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(error)) from error
+    result = await run_in_threadpool(analyze_resume_job_match, resume, job.job_description, job.job_title)
+    data = result.__dict__.copy()
+    data["experience"] = ExperienceMatch(required_min_years=result.required_min_years,
+                                         required_max_years=result.required_max_years, evaluated=False)
+    data["embedding"] = EmbeddingMetadata(model_name=result.model_name, dimension=result.dimension,
+                                         resume_chunks=result.resume_chunks, job_chunks=result.job_chunks,
+                                         available=result.embedding_available)
+    for key in ("required_min_years", "required_max_years", "model_name", "dimension", "resume_chunks", "job_chunks", "embedding_available"):
+        data.pop(key, None)
+    return MatchResponse(**data)
