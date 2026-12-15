@@ -1,9 +1,121 @@
+@import "@fontsource-variable/inter";
 @import "tailwindcss";
 
+:root {
+  font-family: "Inter Variable", Inter, ui-sans-serif, system-ui, sans-serif;
+  color: var(--cl-heading);
+  background: var(--cl-background);
+  font-synthesis: none;
+  text-rendering: optimizeLegibility;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+
+  --cl-primary: #18181b;
+  --cl-primary-hover: #27272a;
+  --cl-background: #fafaf9;
+  --cl-surface: #ffffff;
+  --cl-heading: #18181b;
+  --cl-body: #52525b;
+  --cl-muted: #71717a;
+  --cl-border: #e4e4e7;
+  --cl-subtle: #f4f4f5;
+  --cl-accent: #047857;
+  --cl-accent-background: #ecfdf5;
+  --cl-success: #166534;
+  --cl-success-background: #f0fdf4;
+  --cl-warning: #a16207;
+  --cl-warning-background: #fffbeb;
+  --cl-error: #b91c1c;
+  --cl-error-background: #fef2f2;
+  --cl-info: #3f3f46;
+  --cl-info-background: #f4f4f5;
+  --cl-radius-control: 0.5rem;
+  --cl-radius-card: 0.75rem;
+  --cl-radius-panel: 0.875rem;
+  --cl-shadow-card: 0 1px 2px rgb(24 24 27 / 3%);
+  --cl-shadow-popover: 0 8px 24px rgb(24 24 27 / 10%);
+  --cl-space-section: 3rem;
+  --cl-transition-duration: 160ms;
+}
+
+@theme inline {
+  --color-primary: var(--cl-primary);
+  --color-primary-hover: var(--cl-primary-hover);
+  --color-background: var(--cl-background);
+  --color-surface: var(--cl-surface);
+  --color-heading: var(--cl-heading);
+  --color-secondary: var(--cl-body);
+  --color-muted: var(--cl-muted);
+  --color-border: var(--cl-border);
+  --color-subtle: var(--cl-subtle);
+  --color-accent: var(--cl-accent);
+  --color-accent-background: var(--cl-accent-background);
+  --color-success: var(--cl-success);
+  --color-success-background: var(--cl-success-background);
+  --color-warning: var(--cl-warning);
+  --color-warning-background: var(--cl-warning-background);
+  --color-error: var(--cl-error);
+  --color-error-background: var(--cl-error-background);
+  --color-info: var(--cl-info);
+  --color-info-background: var(--cl-info-background);
+  --font-sans: "Inter Variable", Inter, ui-sans-serif, system-ui, sans-serif;
+  --radius-control: var(--cl-radius-control);
+  --radius-card: var(--cl-radius-card);
+  --radius-panel: var(--cl-radius-panel);
+  --shadow-card: var(--cl-shadow-card);
+  --shadow-popover: var(--cl-shadow-popover);
+  --spacing-section: var(--cl-space-section);
+  --ease-ui: cubic-bezier(0.2, 0, 0, 1);
+  --duration-ui: var(--cl-transition-duration);
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html {
+  min-width: 320px;
+  scroll-behavior: smooth;
+}
+
 body {
-  margin: 0;
+  min-width: 320px;
   min-height: 100vh;
-  background-color: #f8fafc;
-  color: #0f172a;
-  font-family: Arial, sans-serif;
+  margin: 0;
+  background: var(--cl-background);
+  color: var(--cl-heading);
+  font-family: "Inter Variable", Inter, ui-sans-serif, system-ui, sans-serif;
+  font-feature-settings: "cv02", "cv03", "cv04", "cv11";
+}
+
+button,
+input,
+textarea {
+  font: inherit;
+}
+
+button {
+  cursor: pointer;
+}
+
+:focus-visible {
+  outline: 3px solid rgb(4 120 87 / 38%);
+  outline-offset: 3px;
+}
+
+::selection {
+  background: rgb(4 120 87 / 14%);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    scroll-behavior: auto !important;
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
 }
