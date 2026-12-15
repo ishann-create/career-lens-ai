@@ -10,9 +10,10 @@ interface ResumeDropzoneProps {
   inputRef: RefObject<HTMLInputElement | null>
   onFilesSelected: (files: File[]) => void
   onRemove: () => void
+  disabled?: boolean
 }
 
-export function ResumeDropzone({ file, error, inputRef, onFilesSelected, onRemove }: ResumeDropzoneProps) {
+export function ResumeDropzone({ file, error, inputRef, onFilesSelected, onRemove, disabled = false }: ResumeDropzoneProps) {
   const [dragging, setDragging] = useState(false)
   const dropzoneRef = useRef<HTMLLabelElement>(null)
 
@@ -47,6 +48,7 @@ export function ResumeDropzone({ file, error, inputRef, onFilesSelected, onRemov
         id="resume-file-input"
         type="file"
         accept={RESUME_FILE_INPUT_ACCEPT}
+        disabled={disabled}
         onChange={handleChange}
         aria-label="Choose a PDF or DOCX resume"
         aria-invalid={Boolean(error)}
@@ -56,7 +58,7 @@ export function ResumeDropzone({ file, error, inputRef, onFilesSelected, onRemov
       {file ? (
         <>
           <span id="resume-file-help" className="sr-only">PDF or DOCX file, maximum {MAX_RESUME_SIZE_LABEL}.</span>
-          <SelectedResume file={file} onReplace={() => inputRef.current?.click()} onRemove={onRemove} />
+          <SelectedResume file={file} onReplace={() => inputRef.current?.click()} onRemove={onRemove} disabled={disabled} />
         </>
       ) : (
         <label
@@ -69,6 +71,7 @@ export function ResumeDropzone({ file, error, inputRef, onFilesSelected, onRemov
             'flex min-h-40 cursor-pointer flex-col items-center justify-center rounded-panel border border-dashed px-4 py-7 text-center transition-colors duration-ui hover:border-zinc-400 hover:bg-subtle/50 focus-within:border-accent focus-within:ring-4 focus-within:ring-emerald-900/10',
             dragging && 'border-accent bg-accent-background',
             error && 'border-error bg-error-background/30',
+            disabled && 'cursor-not-allowed opacity-60',
           )}
         >
           <span className="mb-3 flex size-10 items-center justify-center rounded-full bg-subtle text-secondary">

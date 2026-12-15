@@ -7,9 +7,10 @@ interface JobDetailsFormProps {
   errors: { job_title?: string; job_description?: string }
   onJobTitleChange: (value: string) => void
   onJobDescriptionChange: (value: string) => void
+  disabled?: boolean
 }
 
-export function JobDetailsForm({ jobTitle, jobDescription, errors, onJobTitleChange, onJobDescriptionChange }: JobDetailsFormProps) {
+export function JobDetailsForm({ jobTitle, jobDescription, errors, onJobTitleChange, onJobDescriptionChange, disabled = false }: JobDetailsFormProps) {
   return (
     <section aria-labelledby="job-details-heading" className="grid gap-5">
       <div>
@@ -21,6 +22,7 @@ export function JobDetailsForm({ jobTitle, jobDescription, errors, onJobTitleCha
         label={<span className="flex items-center gap-2">Job title <span className="text-xs font-normal text-muted">Optional</span></span>}
         placeholder="e.g. Python Backend Developer"
         value={jobTitle}
+        disabled={disabled}
         maxLength={MAX_JOB_TITLE_LENGTH}
         error={errors.job_title}
         onChange={(event) => onJobTitleChange(event.currentTarget.value)}
@@ -30,6 +32,7 @@ export function JobDetailsForm({ jobTitle, jobDescription, errors, onJobTitleCha
         label="Job description"
         placeholder="Paste the job description, including responsibilities, required skills and qualifications."
         value={jobDescription}
+        disabled={disabled}
         error={errors.job_description}
         helperText={`Enter ${MIN_JOB_DESCRIPTION_LENGTH}–${MAX_JOB_DESCRIPTION_LENGTH.toLocaleString()} characters. The count includes spaces.`}
         showCharacterCount

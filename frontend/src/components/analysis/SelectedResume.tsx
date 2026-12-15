@@ -6,9 +6,10 @@ interface SelectedResumeProps {
   file: File
   onReplace: () => void
   onRemove: () => void
+  disabled?: boolean
 }
 
-export function SelectedResume({ file, onReplace, onRemove }: SelectedResumeProps) {
+export function SelectedResume({ file, onReplace, onRemove, disabled = false }: SelectedResumeProps) {
   return (
     <div className="flex min-w-0 flex-col gap-4 rounded-panel border border-border bg-white p-4 sm:flex-row sm:items-center sm:justify-between">
       <div className="flex min-w-0 items-start gap-3">
@@ -22,8 +23,8 @@ export function SelectedResume({ file, onReplace, onRemove }: SelectedResumeProp
         <Badge variant="success" className="shrink-0">Selected</Badge>
       </div>
       <div className="flex shrink-0 gap-2 sm:pl-2">
-        <Button size="small" variant="outline" icon={<RefreshCw aria-hidden="true" className="size-3.5" />} onClick={onReplace} aria-label="Replace resume file">Replace</Button>
-        <Button size="small" variant="ghost" icon={<Trash2 aria-hidden="true" className="size-3.5" />} onClick={onRemove} aria-label="Remove resume file">Remove</Button>
+        <Button disabled={disabled} size="small" variant="outline" icon={<RefreshCw aria-hidden="true" className="size-3.5" />} onClick={onReplace} aria-label="Replace resume file">Replace</Button>
+        <Button disabled={disabled} size="small" variant="ghost" icon={<Trash2 aria-hidden="true" className="size-3.5" />} onClick={onRemove} aria-label="Remove resume file">Remove</Button>
       </div>
     </div>
   )

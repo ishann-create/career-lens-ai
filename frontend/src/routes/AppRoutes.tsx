@@ -8,6 +8,7 @@ import NotFoundPage from '../pages/NotFoundPage'
 import RecommendationsPage from '../pages/RecommendationsPage'
 import ResultsPage from '../pages/ResultsPage'
 import { WorkspaceLayout } from '../components/layout/WorkspaceLayout'
+import { AnalysisProvider } from '../context/AnalysisContext'
 
 const pageTitles: Record<string, string> = {
   '/': 'CareerLens AI — Resume Analysis & Job Matching',
@@ -49,7 +50,7 @@ export function AppRoutes() {
       <RouteEffects />
       <Routes>
         <Route path="/" element={<LandingPage />} />
-        <Route element={<WorkspaceLayout />}>
+        <Route element={<AnalysisProvider><WorkspaceLayout /></AnalysisProvider>}>
           <Route path="analyze" element={<AnalyzePage />} />
           <Route path="results" element={<ResultsPage />} />
           <Route path="recommendations" element={<RecommendationsPage />} />

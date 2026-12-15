@@ -1,52 +1,40 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
-import { Button, Alert } from '../ui'
+import { useNavigate } from 'react-router-dom'
+import { Alert, Button, Spinner } from '../ui'
 import { createAnalysisPayload, validateAnalysisForm, validateResumeFiles } from '../../lib/analysisValidation'
-import type { AnalysisFormErrors, AnalysisSubmissionPayload } from '../../types/analysis'
+import type { AnalysisFormErrors } from '../../types/analysis'
+import { useAnalysis } from '../../context/useAnalysis'
 import { JobDetailsForm } from './JobDetailsForm'
 import { ResumeDropzone } from './ResumeDropzone'
 
-interface AnalysisFormProps {
-  onSubmitReady?: (payload: AnalysisSubmissionPayload) => void
-}
-
-export function AnalysisForm({ onSubmitReady }: AnalysisFormProps) {
+export function AnalysisForm() {
+  const navigate = useNavigate()
+  const { status, error, fieldErrors, retryable, analyze, cancelAnalysis, clearAnalysis, clearRequestError } = useAnalysis()
+  const isLoading = status === 'loading'
   const [file, setFile] = useState<File | null>(null)
   const [jobTitle, setJobTitle] = useState('')
   const [jobDescription, setJobDescription] = useState('')
   const [errors, setErrors] = useState<AnalysisFormErrors>({})
-  const [confirmation, setConfirmation] = useState(false)
   const inputRef = useRef<HTMLInputElement>(null)
-  const confirmationTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
 
-  useEffect(() => () => {
-    if (confirmationTimer.current) clearTimeout(confirmationTimer.current)
-  }, [])
-
-  function clearFeedback() {
-    setConfirmation(false)
-    if (confirmationTimer.current) {
-      clearTimeout(confirmationTimer.current)
-      confirmationTimer.current = null
-    }
-  }
+  useEffect(() => () => cancelAnalysis(), [cancelAnalysis])
 
   function handleFilesSelected(files: File[]) {
+    clearRequestError()
     const result = validateResumeFiles(files)
     if (!result.valid) {
       setErrors((current) => ({ ...current, file: result.error }))
-      clearFeedback()
       return
     }
     setFile(result.file)
     setErrors((current) => ({ ...current, file: undefined }))
-    clearFeedback()
   }
 
-  function handleSubmit(event: FormEvent<HTMLFormElement>) {
+  async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
+    if (isLoading) return
     const nextErrors = validateAnalysisForm(file, jobTitle, jobDescription)
     setErrors(nextErrors)
-    clearFeedback()
 
     const firstInvalid = nextErrors.file ? 'resume-file-input'
       : nextErrors.job_title ? 'job-title'
@@ -59,31 +47,31 @@ export function AnalysisForm({ onSubmitReady }: AnalysisFormProps) {
 
     if (!file) return
     const payload = createAnalysisPayload(file, jobTitle, jobDescription)
-    onSubmitReady?.(payload)
-    setConfirmation(true)
-    confirmationTimer.current = setTimeout(() => setConfirmation(false), 6000)
+    const succeeded = await analyze(payload)
+    if (succeeded) navigate('/results')
   }
 
   function handleClear() {
+    if (isLoading) return
     setFile(null)
     setJobTitle('')
     setJobDescription('')
     setErrors({})
-    clearFeedback()
+    clearAnalysis()
     if (inputRef.current) inputRef.current.value = ''
   }
 
   return (
-    <form onSubmit={handleSubmit} noValidate className="grid gap-8" aria-label="Resume analysis form">
+    <form onSubmit={(event) => void handleSubmit(event)} noValidate className="grid gap-8" aria-label="Resume analysis form" aria-busy={isLoading}>
       <section aria-labelledby="upload-resume-heading" className="grid gap-4">
         <div>
           <h2 id="upload-resume-heading" className="text-base font-semibold text-heading">Upload resume</h2>
           <p className="mt-1 text-sm text-secondary">Choose the resume you would like to use for this comparison.</p>
         </div>
-        <ResumeDropzone file={file} error={errors.file} inputRef={inputRef} onFilesSelected={handleFilesSelected} onRemove={() => {
+        <ResumeDropzone file={file} error={errors.file ?? fieldErrors.file} inputRef={inputRef} disabled={isLoading} onFilesSelected={handleFilesSelected} onRemove={() => {
+          clearRequestError()
           setFile(null)
           setErrors((current) => ({ ...current, file: undefined }))
-          clearFeedback()
           if (inputRef.current) inputRef.current.value = ''
         }} />
       </section>
@@ -91,28 +79,47 @@ export function AnalysisForm({ onSubmitReady }: AnalysisFormProps) {
       <JobDetailsForm
         jobTitle={jobTitle}
         jobDescription={jobDescription}
-        errors={errors}
+        errors={{ ...fieldErrors, ...errors }}
+        disabled={isLoading}
         onJobTitleChange={(value) => {
+          clearRequestError()
           setJobTitle(value)
           setErrors((current) => ({ ...current, job_title: undefined }))
-          clearFeedback()
         }}
         onJobDescriptionChange={(value) => {
+          clearRequestError()
           setJobDescription(value)
           setErrors((current) => ({ ...current, job_description: undefined }))
-          clearFeedback()
         }}
       />
 
-      {confirmation && (
-        <Alert variant="success" title="Ready for analysis">
-          Your resume and job description are ready for analysis. No data has been sent.
-        </Alert>
+      {isLoading && (
+        <div className="flex items-start gap-3 rounded-control border border-border bg-subtle/60 px-4 py-3" role="status" aria-live="polite">
+          <Spinner label="Analyzing your resume" />
+          <div>
+            <p className="text-sm font-medium text-heading">Analyzing your resume…</p>
+            <p className="mt-1 text-xs leading-5 text-secondary">The first analysis may take a little longer while the model loads.</p>
+          </div>
+        </div>
+      )}
+
+      {status === 'error' && error && (
+        <div className="grid gap-3">
+          <Alert variant="error" title="Analysis could not be completed">{error}</Alert>
+          {retryable && <div><Button variant="outline" onClick={(event) => {
+            const form = event.currentTarget.form
+            form?.requestSubmit()
+          }}>Try again</Button></div>}
+        </div>
       )}
 
       <div className="flex flex-col-reverse gap-3 border-t border-border pt-5 sm:flex-row sm:justify-end">
-        <Button variant="outline" onClick={handleClear}>Clear form</Button>
-        <Button type="submit">Analyze match</Button>
+        <Button disabled={isLoading} variant="outline" onClick={handleClear}>Clear form</Button>
+        {isLoading ? (
+          <Button variant="outline" onClick={cancelAnalysis}>Cancel analysis</Button>
+        ) : (
+          <Button type="submit">Analyze match</Button>
+        )}
       </div>
     </form>
   )

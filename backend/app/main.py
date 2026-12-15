@@ -1,7 +1,10 @@
-﻿from fastapi import FastAPI, Request
+﻿import os
+
+from fastapi import FastAPI, Request
 from fastapi.exception_handlers import request_validation_exception_handler
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
+from fastapi.middleware.cors import CORSMiddleware
 from app.api.embeddings import router as embeddings_router
 from app.api.interviews import router as interviews_router
 from app.api.jobs import router as jobs_router
@@ -13,6 +16,26 @@ app = FastAPI(
     title="CareerLens AI",
     description="AI-powered Resume Analyzer and Job Matcher",
     version="0.1.0"
+)
+
+
+def get_cors_allowed_origins() -> list[str]:
+    """Return explicit browser origins configured for the frontend."""
+    configured_origins = os.getenv("CORS_ALLOWED_ORIGINS", "")
+    if not configured_origins.strip():
+        return ["http://localhost:5173", "http://127.0.0.1:5173"]
+    origins = [origin.strip().rstrip("/") for origin in configured_origins.split(",") if origin.strip()]
+    if any("*" in origin for origin in origins):
+        raise ValueError("CORS_ALLOWED_ORIGINS must contain explicit origins; wildcards are not allowed.")
+    return origins
+
+
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=get_cors_allowed_origins(),
+    allow_credentials=False,
+    allow_methods=["GET", "POST", "OPTIONS"],
+    allow_headers=["Accept", "Content-Type", "Authorization"],
 )
 
 app.include_router(resumes_router)
