@@ -16,7 +16,7 @@ export function MatchScoreChart({ score }: MatchScoreChartProps) {
     : 'Overall match score is unavailable for this analysis.'
 
   return (
-    <figure className="flex flex-col items-center text-center" aria-label={accessibleDescription}>
+    <figure className="flex flex-col items-center text-center">
       <svg viewBox="0 0 180 180" className="size-40 sm:size-44" role="img" aria-labelledby="match-score-title match-score-description">
         <title id="match-score-title">Estimated match</title>
         <desc id="match-score-description">{accessibleDescription}</desc>
@@ -42,7 +42,6 @@ export function MatchScoreChart({ score }: MatchScoreChartProps) {
         </text>
         <text x="90" y="108" textAnchor="middle" className="fill-muted text-[11px]">Estimated match</text>
       </svg>
-      <figcaption className="sr-only">{accessibleDescription}</figcaption>
     </figure>
   )
 }

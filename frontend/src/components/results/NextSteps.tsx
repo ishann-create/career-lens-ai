@@ -1,5 +1,5 @@
 import { ArrowUpRight, ListChecks } from 'lucide-react'
-import { Badge, Card, CardContent, CardHeader, CardTitle } from '../ui'
+import { Badge, Card, CardContent, CardHeader } from '../ui'
 import { getNextStepSkills } from '../../lib/resultsUtils'
 import type { MatchAnalysisResponse } from '../../types/match'
 
@@ -19,7 +19,7 @@ export function NextSteps({ result }: { result: MatchAnalysisResponse }) {
       <CardHeader>
         <div className="flex items-start justify-between gap-3">
           <div>
-            <CardTitle>Next steps</CardTitle>
+            <h2 className="text-base font-semibold tracking-tight text-heading">Next steps</h2>
             <p className="mt-1 text-sm text-secondary">A short review list based on this comparison.</p>
           </div>
           <Badge variant="neutral">Rule-based guidance</Badge>

@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react'
 import { Check, Search, X } from 'lucide-react'
-import { Badge, Card, CardContent, CardHeader, CardTitle } from '../ui'
+import { Badge, Card, CardContent, CardHeader } from '../ui'
 import { buildSkillComparisonRows, countSkillFilter, filterSkills, type SkillFilter } from '../../lib/resultsUtils'
 import type { MatchAnalysisResponse } from '../../types/match'
 import { SkillStatusBadge } from './SkillStatusBadge'
@@ -22,7 +22,7 @@ export function SkillComparison({ result }: { result: MatchAnalysisResponse }) {
     <Card>
       <CardHeader className="gap-4">
         <div>
-          <CardTitle>Skill comparison</CardTitle>
+          <h2 className="text-base font-semibold tracking-tight text-heading">Skill comparison</h2>
           <p className="mt-1 text-sm text-secondary">Skills classified as required or preferred in the job description.</p>
         </div>
         <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
