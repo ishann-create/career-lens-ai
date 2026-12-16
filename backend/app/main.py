@@ -1,4 +1,5 @@
 ﻿import os
+from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, Request
 from fastapi.exception_handlers import request_validation_exception_handler
@@ -6,16 +7,26 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from fastapi.middleware.cors import CORSMiddleware
 from app.api.embeddings import router as embeddings_router
+from app.api.database import router as database_router
 from app.api.interviews import router as interviews_router
 from app.api.jobs import router as jobs_router
 from app.api.matches import router as matches_router
 from app.api.recommendations import router as recommendations_router
 from app.api.resumes import router as resumes_router
+from app.db.session import dispose_engine
+
+
+@asynccontextmanager
+async def lifespan(_app: FastAPI):
+    """Release database pool resources when the application shuts down."""
+    yield
+    dispose_engine()
 
 app = FastAPI(
     title="CareerLens AI",
     description="AI-powered Resume Analyzer and Job Matcher",
-    version="0.1.0"
+    version="0.1.0",
+    lifespan=lifespan,
 )
 
 
@@ -39,6 +50,7 @@ app.add_middleware(
 )
 
 app.include_router(resumes_router)
+app.include_router(database_router)
 app.include_router(embeddings_router)
 app.include_router(interviews_router)
 app.include_router(jobs_router)
