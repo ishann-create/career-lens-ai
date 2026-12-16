@@ -1,0 +1,100 @@
+# CareerLens AI database migrations
+
+Alembic is the migration tool used to version database structure changes. A
+migration is a Python file describing how to move the database forward
+(`upgrade`) and, when safe, how to reverse that change (`downgrade`). This step
+sets up the migration environment only. It creates no application tables and
+does not create the first migration.
+
+## Configuration and metadata
+
+Run commands from the `backend` directory. `alembic.ini` uses paths relative to
+itself, so script discovery does not depend on a machine-specific path. It does
+not contain a database URL. `alembic/env.py` loads the same validated settings
+as the application from environment variables and `backend/.env`; environment
+variables take precedence. Passwords remain `SecretStr` values until the
+existing `create_database_url()` helper creates a SQLAlchemy URL object. Do not
+put credentials in this file, migration files, or command arguments.
+
+Alembic uses the existing `app.db.base.Base.metadata`. Import future model
+modules from `app/models/__init__.py` so their tables are registered before
+autogeneration. The shared Base and its naming conventions remain the source of
+metadata; no second declarative Base is used.
+
+## Application schema isolation
+
+Online Alembic connections set PostgreSQL's `search_path` to the validated
+`DB_SCHEMA` value and verify the configured database, application role, active
+schema, and schema `USAGE`/`CREATE` privileges before migration work begins.
+Autogeneration reflects only PostgreSQL's default schema (`include_schemas` is
+disabled). Because the search path contains only the application schema,
+unqualified model metadata is compared with that schema and other schemas such
+as `public` are not included. Alembic's version table is explicitly located at
+`<DB_SCHEMA>.alembic_version` (for this project, `career_lens.alembic_version`).
+Alembic does not create or remove schemas or grant privileges.
+
+Offline SQL generation reads the same configuration but does not open a
+database connection. The URL passed to the PostgreSQL SQL renderer has its
+password masked. Online migration connections use a migration-specific
+`NullPool` engine which is disposed when the command finishes; the FastAPI
+runtime engine and pool are not changed.
+
+## Useful commands
+
+In PowerShell, first enter the backend directory and activate its virtual
+environment:
+
+```powershell
+Set-Location .\backend
+.\.venv\Scripts\Activate.ps1
+```
+
+Inspect installed Alembic version, current migration heads, and recorded
+history (these commands do not apply migrations):
+
+```powershell
+python -m alembic --version
+python -m alembic heads
+python -m alembic history
+```
+
+`current` connects to PostgreSQL to inspect the version table, but does not
+change schema state:
+
+```powershell
+python -m alembic current
+```
+
+Generate SQL for review without connecting to PostgreSQL or executing it:
+
+```powershell
+python -m alembic upgrade head --sql > .\migration-preview.sql
+Get-Content .\migration-preview.sql
+```
+
+When application models have been added, ask Alembic to create a candidate
+revision. This writes a migration file but does not apply it to the database:
+
+```powershell
+python -m alembic revision --autogenerate -m "describe the schema change"
+```
+
+Always read the generated file carefully. Autogeneration is a proposal, not a
+guarantee: review table and column operations, constraints, indexes, defaults,
+data transformations, and downgrade safety. No first revision is created by
+this setup step.
+
+The following commands **modify database state**. Review the migration and
+make a verified backup before using them, especially if a migration drops or
+rewrites data:
+
+```powershell
+python -m alembic upgrade head
+python -m alembic downgrade -1
+```
+
+An upgrade applies revisions. A downgrade runs their reverse operations, which
+may permanently discard data. Backups provide a recovery point if a migration
+or downgrade has unintended effects. Never run either command against a
+database until the migration has been reviewed and the target environment is
+confirmed.
