@@ -47,6 +47,11 @@ personalized career improvement recommendations.
 ### Database
 - PostgreSQL
 
+See [the database design](docs/database-design.md) for the proposed relational
+schema, data-retention approach, ownership rules, and future migration plan.
+The document is architecture guidance only; application tables and migrations
+have not been created.
+
 ### Development and Deployment
 - Git and GitHub
 - Docker
