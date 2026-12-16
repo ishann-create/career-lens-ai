@@ -1,4 +1,4 @@
-import { ArrowRight } from 'lucide-react'
+import { ArrowRight, Lightbulb } from 'lucide-react'
 import { Link } from 'react-router-dom'
 import { useAnalysis } from '../../context/useAnalysis'
 import type { MatchAnalysisResponse } from '../../types/match'
@@ -13,13 +13,18 @@ export function ResultsHeader({ result }: { result: MatchAnalysisResponse }) {
         <h1 id="results-heading" className="text-2xl font-semibold tracking-tight text-heading sm:text-[28px]">Analysis results</h1>
         <p className="mt-2 break-words text-sm text-secondary">Resume match for <span className="font-medium text-heading">{jobTitle || 'the supplied job description'}</span></p>
       </div>
-      <Link
-        to="/analyze"
-        onClick={clearAnalysis}
-        className="inline-flex min-h-10 shrink-0 items-center justify-center gap-2 rounded-control bg-primary px-3.5 text-sm font-medium text-white transition-colors hover:bg-primary-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
-      >
-        New analysis <ArrowRight aria-hidden="true" className="size-4" />
-      </Link>
+      <div className="flex flex-wrap gap-2">
+        <Link to="/recommendations" className="inline-flex min-h-10 shrink-0 items-center justify-center gap-2 rounded-control border border-border bg-white px-3.5 text-sm font-medium text-heading transition-colors hover:bg-subtle focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent">
+          Career recommendations <Lightbulb aria-hidden="true" className="size-4" />
+        </Link>
+        <Link
+          to="/analyze"
+          onClick={clearAnalysis}
+          className="inline-flex min-h-10 shrink-0 items-center justify-center gap-2 rounded-control bg-primary px-3.5 text-sm font-medium text-white transition-colors hover:bg-primary-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+        >
+          New analysis <ArrowRight aria-hidden="true" className="size-4" />
+        </Link>
+      </div>
     </header>
   )
 }
