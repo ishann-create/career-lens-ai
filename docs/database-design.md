@@ -2,16 +2,17 @@
 
 ## Purpose and current state
 
-This document proposes the first relational data model for CareerLens AI. It is
-an architecture plan only: the application currently has no SQLAlchemy business
-models, user authentication, or persistence for analyses. This design adds no
-tables and does not create an Alembic revision.
+This document records the relational data model for CareerLens AI. The nine
+SQLAlchemy model classes now exist and are registered in shared metadata, but
+the application still has no user authentication or analysis persistence. No
+database tables have been created and no Alembic revision has been added.
 
 The application database is `career_lens`, inside the existing PostgreSQL
-database. The existing `app.db.base.Base` is the future model base. It already
-defines consistent constraint naming; the Alembic environment uses the
-configured schema as PostgreSQL's only application `search_path` entry and
-keeps its version table in that schema.
+database. The existing `app.db.base.Base` defines consistent constraint
+naming. Model metadata stays schema-neutral; the application engine maps its
+default schema to configured `DB_SCHEMA`, and Alembic uses that schema as
+PostgreSQL's only application `search_path` entry and keeps its version table
+there.
 
 ### What current APIs and frontend actually hold
 
@@ -94,7 +95,7 @@ Purpose: account identity and password verifier.
 | `password_hash` | `VARCHAR(255)` (`String(255)`) | NOT NULL; PHC-formatted password hash only |
 | `is_active` | `BOOLEAN` (`Boolean`) | NOT NULL; default `true` |
 | `created_at` | `TIMESTAMPTZ` (`DateTime(timezone=True)`) | NOT NULL; default `now()` |
-| `updated_at` | `TIMESTAMPTZ` (`DateTime(timezone=True)`) | NOT NULL; default `now()`; update on every account change |
+| `updated_at` | `TIMESTAMPTZ` (`DateTime(timezone=True)`) | NOT NULL; default `now()`; SQLAlchemy `onupdate=now()` |
 
 Constraints/indexes: PK `id`; unique `email_normalized` (case-insensitive
 uniqueness is enforced by storing a normalized lowercase value and making that
@@ -105,8 +106,9 @@ memory-hard password hashing scheme such as Argon2id with unique salts; never
 use reversible encryption or a fast general-purpose hash for passwords.
 
 Ownership/deletion: user is the root owner. Deleting a user cascades through
-all owned data. `updated_at` is application-managed through a shared ORM update
-helper and must be explicitly updated by every account mutation service.
+all owned data. `updated_at` is ORM-managed with SQLAlchemy `onupdate=now()`;
+direct SQL updates must set the timestamp themselves because no database
+trigger is installed.
 
 ### `user_sessions`
 
@@ -286,7 +288,8 @@ status values, and completed timestamp consistency. Index
 `(user_id, analysis_id, created_at DESC)` to load resumable sessions by
 analysis.
 
-The session is resumable because it retains all generated question rows and
+The session's `updated_at` uses SQLAlchemy `onupdate=now()`; direct SQL updates
+must set it explicitly. The session is resumable because it retains all generated question rows and
 their per-question state. Mark it completed when every generated question has
 been practiced; reopening a completed session may set it back to `in_progress`
 and clear `completed_at`. Do not regenerate questions when resuming. The
@@ -338,7 +341,8 @@ allowing speaking practice with no written answer.
 | `created_at` | `TIMESTAMPTZ` (`DateTime(timezone=True)`) | NOT NULL; `now()` |
 | `updated_at` | `TIMESTAMPTZ` (`DateTime(timezone=True)`) | NOT NULL; `now()`; update when answer/state changes |
 
-Constraints/indexes: `question_id` is both PK and FK to
+`updated_at` uses SQLAlchemy `onupdate=now()`; direct SQL edits must set it
+explicitly. Constraints/indexes: `question_id` is both PK and FK to
 `interview_questions.id ON DELETE CASCADE`; this enforces at most one editable
 answer record per question. The foreign key itself supports lookup and no
 duplicate index is required. Create a row when an answer or practice/view
@@ -375,7 +379,8 @@ The frontend currently creates a review ID from requirement category and
 normalized skill, but it de-duplicates skills across groups. The persistent
 identity should be `(analysis_id, skill_key)` so a skill has one review state
 per report. Unchecking sets `reviewed_at` back to NULL. Review state never
-updates score columns or scoring snapshots.
+updates score columns or scoring snapshots. `updated_at` uses SQLAlchemy
+`onupdate=now()`; direct SQL updates must set it explicitly.
 
 ## Entity relationship diagram
 
@@ -467,6 +472,10 @@ JSONB is for validated historical snapshots, not a shortcut for storing whole
 API payloads. `skill_snapshot` has `snapshot_version`; recommendation `content`
 has `content_version`. Parse both through a matching Pydantic version when
 reading; add an explicit data migration before changing a persisted shape.
+SQLAlchemy's plain JSONB type does not automatically detect every nested
+in-place mutation. Treat historical snapshots as immutable and replace the
+whole root value when intentionally updating one, or use `flag_modified` for a
+controlled update; do not silently mutate nested values.
 Relational columns remain authoritative for ownership, timestamps, score
 filtering, source labels, and status. `score_details` is authoritative for
 weights and point contributions; `skill_snapshot` is authoritative for skill
@@ -532,15 +541,13 @@ measurements show a need.
 
 ## Migration and implementation plan
 
-No implementation step below is performed now.
-
 1. Implement authentication and authorization boundaries first, including
    password hashing, session cookies, expiry/revocation, ownership-scoped
    repositories, and account deletion policy.
-2. Add SQLAlchemy models using the existing `Base`; import them in
-   `app/models/__init__.py`. Keep the metadata schema-neutral to match the
-   current Alembic `search_path` strategy. Add JSONB Pydantic validators and
-   define update-time behavior in mutation services.
+2. The nine SQLAlchemy models are registered through `app/models/__init__.py`
+   on the existing `Base`. Keep metadata schema-neutral to match the current
+   Alembic `search_path` strategy. Add JSONB Pydantic validators and persistence
+   services before storing API data.
 3. Create a first Alembic revision only after model review. Order tables by
    dependency: `users`; `user_sessions` and `resumes`; `analyses` (including
    composite ownership constraints); then recommendations, interview sessions,
@@ -565,9 +572,9 @@ The main migration risk is schema qualification. `career_lens` must already
 exist and be usable by the migration role; Alembic must not create it. Online
 connections set a schema-only search path and validate database, role, and
 schema. Autogeneration reflects only the default schema under that search
-path, while `alembic_version` is explicitly stored in `career_lens`. Future
-models should keep `Table.schema` unset unless the Alembic strategy is changed
-and tested together with `schema_translate_map`.
+path, while `alembic_version` is explicitly stored in `career_lens`. The current
+models keep `Table.schema` unset unless the Alembic strategy is changed and
+tested together with `schema_translate_map`.
 
 ## Known limitations and open design questions
 
@@ -593,7 +600,7 @@ and tested together with `schema_translate_map`.
 
 ## Recommended implementation order
 
-Authentication and ownership checks → SQLAlchemy models and registration →
-reviewed first migration → disposable-database migration/integration tests →
+Authentication and ownership checks → persistence services → reviewed first
+migration → disposable-database migration/integration tests →
 analysis persistence → recommendation/interview persistence by analysis ID →
 retention and deletion controls.
