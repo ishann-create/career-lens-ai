@@ -12,7 +12,9 @@ database. The existing `app.db.base.Base` defines consistent constraint
 naming. Model metadata stays schema-neutral; the application engine maps its
 default schema to configured `DB_SCHEMA`, and Alembic uses that schema as
 PostgreSQL's only application `search_path` entry and keeps its version table
-there.
+there. Alembic autogeneration excludes its own version table by name in both
+default-schema and explicitly qualified representations, while reflection
+remains limited to the configured application schema.
 
 ### What current APIs and frontend actually hold
 
@@ -574,7 +576,11 @@ connections set a schema-only search path and validate database, role, and
 schema. Autogeneration reflects only the default schema under that search
 path, while `alembic_version` is explicitly stored in `career_lens`. The current
 models keep `Table.schema` unset unless the Alembic strategy is changed and
-tested together with `schema_translate_map`.
+tested together with `schema_translate_map`. The validation `SELECT` uses
+SQLAlchemy's autobegin behavior, so the successful read-only preflight
+transaction is committed before Alembic starts its own transaction. Alembic
+then commits a successful migration or rolls back a failed migration before
+the connection and disposable engine are closed.
 
 ## Known limitations and open design questions
 

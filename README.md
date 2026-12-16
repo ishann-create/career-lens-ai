@@ -49,8 +49,8 @@ personalized career improvement recommendations.
 
 See [the database design](docs/database-design.md) for the proposed relational
 schema, data-retention approach, ownership rules, and future migration plan.
-The document is architecture guidance only; application tables and migrations
-have not been created.
+The document describes the registered SQLAlchemy models and proposed schema;
+no application tables or migrations have been created in PostgreSQL.
 
 ### Development and Deployment
 - Git and GitHub

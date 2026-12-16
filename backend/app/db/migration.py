@@ -1,5 +1,7 @@
 """Helpers for safely running Alembic against the application schema."""
 
+from collections.abc import Callable
+
 from sqlalchemy import create_engine, text
 from sqlalchemy.engine import Connection, Engine
 from sqlalchemy.exc import SQLAlchemyError
@@ -57,11 +59,61 @@ def validate_migration_database(
         )
 
 
+def run_online_migrations(
+    settings: DatabaseSettings,
+    migration_runner: Callable[[Connection], None],
+) -> None:
+    """Validate the target, then let Alembic own the migration transaction."""
+    connectable = create_migration_engine(settings)
+    try:
+        with connectable.connect() as connection:
+            run_migrations_on_connection(connection, settings, migration_runner)
+    finally:
+        connectable.dispose()
+
+
+def run_migrations_on_connection(
+    connection: Connection,
+    settings: DatabaseSettings,
+    migration_runner: Callable[[Connection], None],
+) -> None:
+    """Validate a supplied connection before giving transaction ownership to Alembic."""
+    validate_migration_database(connection, settings)
+
+    # The validation SELECT starts SQLAlchemy's implicit transaction. End that
+    # read-only transaction before Alembic configures and owns its transaction.
+    if connection.in_transaction():
+        connection.commit()
+
+    migration_runner(connection)
+
+
 def migration_context_options(settings: DatabaseSettings) -> dict[str, object]:
-    """Return shared context options that restrict reflection to search_path."""
+    """Return shared Alembic options for schema isolation and safe comparison."""
+    version_table = "alembic_version"
+
+    def include_name(
+        name: str | None,
+        type_: str,
+        parent_names: dict[str, str | None],
+    ) -> bool:
+        """Ignore Alembic's own table and reject names outside our app schema."""
+        schema_name = parent_names.get("schema_name")
+
+        if type_ == "schema":
+            return name in (None, settings.db_schema)
+
+        if type_ == "table" and name == version_table:
+            # Reflection may call this table either the default schema or fully
+            # qualified, depending on the inspector and search_path.
+            return False
+
+        return schema_name in (None, settings.db_schema)
+
     return {
         "include_schemas": False,
-        "version_table": "alembic_version",
+        "include_name": include_name,
+        "version_table": version_table,
         "version_table_schema": settings.db_schema,
         "compare_type": True,
         "compare_server_default": True,
