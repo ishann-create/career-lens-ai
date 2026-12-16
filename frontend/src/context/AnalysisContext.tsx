@@ -2,9 +2,12 @@ import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import axios from 'axios'
 import { analyzeMatch, MatchApiError } from '../api/matches'
 import { checkRecommendationHealth, generateCareerRecommendations, RecommendationApiError } from '../api/recommendations'
+import { generateInterviewQuestions, InterviewApiError } from '../api/interviews'
 import type { AnalysisFormErrors, AnalysisSubmissionPayload } from '../types/analysis'
 import type { MatchAnalysisResponse } from '../types/match'
 import type { RecommendationAnalysisResponse, RecommendationGenerationStatus, RecommendationHealth } from '../types/recommendations'
+import type { InterviewDifficulty, InterviewResponse, InterviewStatus, InterviewView } from '../types/interviews'
+import { getFirstUnpracticedQuestionIndex } from '../lib/interviewSessionUtils'
 import { AnalysisContext, type AnalysisStatus } from './analysisContextTypes'
 
 export function AnalysisProvider({ children }: { children: ReactNode }) {
@@ -20,12 +23,168 @@ export function AnalysisProvider({ children }: { children: ReactNode }) {
   const [recommendationHealth, setRecommendationHealth] = useState<RecommendationHealth | null>(null)
   const [recommendationHealthFailed, setRecommendationHealthFailed] = useState(false)
   const [recommendationInputAvailable, setRecommendationInputAvailable] = useState(false)
+  const [interviewInputAvailable, setInterviewInputAvailable] = useState(false)
+  const [interviewDifficulty, setInterviewDifficulty] = useState<InterviewDifficulty>('intermediate')
+  const [interviewQuestionCount, setInterviewQuestionCount] = useState(3)
+  const [includeInterviewAnswers, setIncludeInterviewAnswers] = useState(true)
+  const [interviewStatus, setInterviewStatus] = useState<InterviewStatus>('configuration')
+  const [interviewView, setInterviewViewState] = useState<InterviewView>('practice')
+  const [interviewResponse, setInterviewResponse] = useState<InterviewResponse | null>(null)
+  const [interviewError, setInterviewError] = useState<string | null>(null)
+  const [interviewCurrentIndex, setInterviewCurrentIndexState] = useState(0)
+  const [interviewAnswers, setInterviewAnswers] = useState<Record<number, string>>({})
+  const [practicedQuestionIds, setPracticedQuestionIds] = useState<number[]>([])
+  const [revealedHintIds, setRevealedHintIds] = useState<number[]>([])
+  const [viewedHintIds, setViewedHintIds] = useState<number[]>([])
+  const [revealedSampleAnswerIds, setRevealedSampleAnswerIds] = useState<number[]>([])
+  const [viewedSampleAnswerIds, setViewedSampleAnswerIds] = useState<number[]>([])
   const activeController = useRef<AbortController | null>(null)
   const requestId = useRef(0)
   const resultRef = useRef<MatchAnalysisResponse | null>(null)
   const analysisInput = useRef<AnalysisSubmissionPayload | null>(null)
   const recommendationController = useRef<AbortController | null>(null)
   const recommendationRequestId = useRef(0)
+  const interviewController = useRef<AbortController | null>(null)
+  const interviewRequestId = useRef(0)
+
+  const resetInterviewSession = useCallback((resetConfiguration = true) => {
+    interviewRequestId.current += 1
+    interviewController.current?.abort()
+    interviewController.current = null
+    setInterviewStatus('configuration')
+    setInterviewViewState('practice')
+    setInterviewResponse(null)
+    setInterviewError(null)
+    setInterviewCurrentIndexState(0)
+    setInterviewAnswers({})
+    setPracticedQuestionIds([])
+    setRevealedHintIds([])
+    setViewedHintIds([])
+    setRevealedSampleAnswerIds([])
+    setViewedSampleAnswerIds([])
+    if (resetConfiguration) {
+      setInterviewDifficulty('intermediate')
+      setInterviewQuestionCount(3)
+      setIncludeInterviewAnswers(true)
+    }
+  }, [])
+
+  const cancelInterviewGeneration = useCallback(() => {
+    if (!interviewController.current) return
+    interviewRequestId.current += 1
+    interviewController.current.abort()
+    interviewController.current = null
+    setInterviewStatus('cancelled')
+    setInterviewError(null)
+  }, [])
+
+  const generateInterview = useCallback(async (): Promise<boolean> => {
+    const payload = analysisInput.current
+    const analysisAtRequest = resultRef.current
+    if (!payload || !analysisAtRequest || interviewController.current) return false
+
+    const controller = new AbortController()
+    interviewController.current = controller
+    const currentRequestId = ++interviewRequestId.current
+    setInterviewStatus('generating')
+    setInterviewError(null)
+
+    try {
+      const response = await generateInterviewQuestions({
+        analysis: payload,
+        difficulty: interviewDifficulty,
+        question_count: interviewQuestionCount,
+        include_answers: includeInterviewAnswers,
+      }, controller.signal)
+      if (currentRequestId !== interviewRequestId.current || resultRef.current !== analysisAtRequest) return false
+      setInterviewResponse(response)
+      setInterviewCurrentIndexState(0)
+      setInterviewAnswers({})
+      setPracticedQuestionIds([])
+      setRevealedHintIds([])
+      setViewedHintIds([])
+      setRevealedSampleAnswerIds([])
+      setViewedSampleAnswerIds([])
+      setInterviewViewState('practice')
+      setInterviewStatus('practicing')
+      return true
+    } catch (requestError: unknown) {
+      if (currentRequestId !== interviewRequestId.current) return false
+      if (axios.isCancel(requestError)) {
+        setInterviewStatus('cancelled')
+        setInterviewError(null)
+      } else {
+        setInterviewStatus('error')
+        setInterviewError(requestError instanceof InterviewApiError
+          ? requestError.message
+          : 'Interview questions could not be generated. Please try again.')
+      }
+      return false
+    } finally {
+      if (currentRequestId === interviewRequestId.current) interviewController.current = null
+    }
+  }, [includeInterviewAnswers, interviewDifficulty, interviewQuestionCount])
+
+  const setInterviewView = useCallback((view: InterviewView) => {
+    setInterviewViewState(view)
+    setInterviewStatus(view === 'summary' ? 'summary' : 'practicing')
+  }, [])
+
+  const setInterviewCurrentIndex = useCallback((index: number) => {
+    const questionCount = interviewResponse?.questions.length ?? 0
+    if (questionCount === 0 || !Number.isFinite(index)) return
+    setInterviewCurrentIndexState(Math.max(0, Math.min(questionCount - 1, Math.floor(index))))
+    setInterviewViewState('practice')
+    setInterviewStatus('practicing')
+  }, [interviewResponse])
+
+  const continueInterviewPractice = useCallback((): boolean => {
+    if (!interviewResponse) return false
+    const nextIndex = getFirstUnpracticedQuestionIndex(interviewResponse.questions, practicedQuestionIds)
+    if (nextIndex === null) return false
+    setInterviewCurrentIndexState(nextIndex)
+    setInterviewViewState('practice')
+    setInterviewStatus('practicing')
+    return true
+  }, [interviewResponse, practicedQuestionIds])
+
+  const reviewInterviewQuestions = useCallback((): boolean => {
+    if (!interviewResponse || interviewResponse.questions.length === 0) return false
+    setInterviewCurrentIndexState(0)
+    setInterviewViewState('practice')
+    setInterviewStatus('practicing')
+    return true
+  }, [interviewResponse])
+
+  const setInterviewAnswer = useCallback((questionId: number, answer: string) => {
+    setInterviewAnswers((current) => ({ ...current, [questionId]: answer }))
+  }, [])
+
+  const setQuestionPracticed = useCallback((questionId: number, practiced: boolean) => {
+    setPracticedQuestionIds((current) => practiced
+      ? current.includes(questionId) ? current : [...current, questionId]
+      : current.filter((id) => id !== questionId))
+  }, [])
+
+  const toggleInterviewHint = useCallback((questionId: number) => {
+    if (revealedHintIds.includes(questionId)) {
+      setRevealedHintIds((current) => current.filter((id) => id !== questionId))
+      return
+    }
+    setRevealedHintIds((current) => current.includes(questionId) ? current : [...current, questionId])
+    setViewedHintIds((current) => current.includes(questionId) ? current : [...current, questionId])
+  }, [revealedHintIds])
+
+  const toggleInterviewSampleAnswer = useCallback((questionId: number) => {
+    if (revealedSampleAnswerIds.includes(questionId)) {
+      setRevealedSampleAnswerIds((current) => current.filter((id) => id !== questionId))
+      return
+    }
+    setRevealedSampleAnswerIds((current) => current.includes(questionId) ? current : [...current, questionId])
+    setViewedSampleAnswerIds((current) => current.includes(questionId) ? current : [...current, questionId])
+  }, [revealedSampleAnswerIds])
+
+  const startNewInterviewSession = useCallback(() => resetInterviewSession(false), [resetInterviewSession])
 
   const resetRecommendations = useCallback(() => {
     recommendationRequestId.current += 1
@@ -130,8 +289,10 @@ export function AnalysisProvider({ children }: { children: ReactNode }) {
     setReviewedGapIds([])
     analysisInput.current = null
     setRecommendationInputAvailable(false)
+    setInterviewInputAvailable(false)
     resetRecommendations()
-  }, [resetRecommendations])
+    resetInterviewSession()
+  }, [resetRecommendations, resetInterviewSession])
 
   const setGapReviewed = useCallback((gapId: string, reviewed: boolean) => {
     setReviewedGapIds((current) => {
@@ -159,8 +320,10 @@ export function AnalysisProvider({ children }: { children: ReactNode }) {
       setResult(analysis)
       analysisInput.current = payload
       setRecommendationInputAvailable(true)
+      setInterviewInputAvailable(true)
       setReviewedGapIds([])
       resetRecommendations()
+      resetInterviewSession()
       setStatus('success')
       return true
     } catch (requestError: unknown) {
@@ -183,7 +346,7 @@ export function AnalysisProvider({ children }: { children: ReactNode }) {
     } finally {
       if (currentRequestId === requestId.current) activeController.current = null
     }
-  }, [resetRecommendations])
+  }, [resetRecommendations, resetInterviewSession])
 
   useEffect(() => () => {
     requestId.current += 1
@@ -192,10 +355,13 @@ export function AnalysisProvider({ children }: { children: ReactNode }) {
     recommendationRequestId.current += 1
     recommendationController.current?.abort()
     recommendationController.current = null
+    interviewRequestId.current += 1
+    interviewController.current?.abort()
+    interviewController.current = null
   }, [])
 
   return (
-    <AnalysisContext.Provider value={{ result, status, error, fieldErrors, retryable, reviewedGapIds, recommendationStatus, recommendationResult, recommendationError, recommendationHealth, recommendationHealthFailed, recommendationInputAvailable, analyze, cancelAnalysis, clearAnalysis, clearRequestError, setGapReviewed, resetReviewedGaps, generateRecommendations, cancelRecommendationGeneration }}>
+    <AnalysisContext.Provider value={{ result, status, error, fieldErrors, retryable, reviewedGapIds, recommendationStatus, recommendationResult, recommendationError, recommendationHealth, recommendationHealthFailed, recommendationInputAvailable, interviewInputAvailable, interviewDifficulty, interviewQuestionCount, includeInterviewAnswers, interviewStatus, interviewView, interviewResponse, interviewError, interviewCurrentIndex, interviewAnswers, practicedQuestionIds, revealedHintIds, viewedHintIds, revealedSampleAnswerIds, viewedSampleAnswerIds, analyze, cancelAnalysis, clearAnalysis, clearRequestError, setGapReviewed, resetReviewedGaps, generateRecommendations, cancelRecommendationGeneration, setInterviewDifficulty, setInterviewQuestionCount, setIncludeInterviewAnswers, generateInterview, cancelInterviewGeneration, setInterviewView, setInterviewCurrentIndex, continueInterviewPractice, reviewInterviewQuestions, setInterviewAnswer, setQuestionPracticed, toggleInterviewHint, toggleInterviewSampleAnswer, startNewInterviewSession }}>
       {children}
     </AnalysisContext.Provider>
   )

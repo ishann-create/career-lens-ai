@@ -1,4 +1,4 @@
-import { ArrowRight, Lightbulb } from 'lucide-react'
+import { ArrowRight, Lightbulb, MessageSquareText } from 'lucide-react'
 import { Link } from 'react-router-dom'
 import { useAnalysis } from '../../context/useAnalysis'
 import type { MatchAnalysisResponse } from '../../types/match'
@@ -16,6 +16,9 @@ export function ResultsHeader({ result }: { result: MatchAnalysisResponse }) {
       <div className="flex flex-wrap gap-2">
         <Link to="/recommendations" className="inline-flex min-h-10 shrink-0 items-center justify-center gap-2 rounded-control border border-border bg-white px-3.5 text-sm font-medium text-heading transition-colors hover:bg-subtle focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent">
           Career recommendations <Lightbulb aria-hidden="true" className="size-4" />
+        </Link>
+        <Link to="/interview" className="inline-flex min-h-10 shrink-0 items-center justify-center gap-2 rounded-control border border-border bg-white px-3.5 text-sm font-medium text-heading transition-colors hover:bg-subtle focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent">
+          Interview practice <MessageSquareText aria-hidden="true" className="size-4" />
         </Link>
         <Link
           to="/analyze"

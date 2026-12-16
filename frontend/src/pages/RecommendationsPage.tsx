@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { ArrowLeft, ArrowRight, Clipboard, Lightbulb } from 'lucide-react'
+import { ArrowLeft, ArrowRight, Clipboard, Lightbulb, MessageSquareText } from 'lucide-react'
 import { Link } from 'react-router-dom'
 import { Alert, Badge, Button, Card, CardContent, CardHeader, Spinner } from '../components/ui'
 import { useAnalysis } from '../context/useAnalysis'
@@ -86,9 +86,14 @@ function RecommendationsPage() {
             <SummaryItem label="Required skill gaps" value={requiredGapCount.toString()} />
             <SummaryItem label="Preferred skill gaps" value={preferredGapCount.toString()} />
           </dl>
-          <Link to="/results" className="inline-flex min-h-10 items-center gap-2 rounded-control px-3 text-sm font-medium text-secondary hover:bg-subtle hover:text-heading focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent">
-            <ArrowLeft aria-hidden="true" className="size-4" />Back to results
-          </Link>
+          <div className="flex flex-wrap gap-2">
+            <Link to="/results" className="inline-flex min-h-10 items-center gap-2 rounded-control px-3 text-sm font-medium text-secondary hover:bg-subtle hover:text-heading focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent">
+              <ArrowLeft aria-hidden="true" className="size-4" />Back to results
+            </Link>
+            <Link to="/interview" className="inline-flex min-h-10 items-center gap-2 rounded-control border border-border px-3 text-sm font-medium text-heading hover:bg-subtle focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent">
+              Interview practice <MessageSquareText aria-hidden="true" className="size-4" />
+            </Link>
+          </div>
         </CardContent>
       </Card>
       <p className="-mt-4 text-xs leading-5 text-secondary">The match estimate is calculated by the backend and is not a hiring prediction. Recommendations do not change your score or skill classifications.</p>
