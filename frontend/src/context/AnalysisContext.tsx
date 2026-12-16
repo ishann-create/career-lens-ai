@@ -11,6 +11,7 @@ export function AnalysisProvider({ children }: { children: ReactNode }) {
   const [error, setError] = useState<string | null>(null)
   const [fieldErrors, setFieldErrors] = useState<AnalysisFormErrors>({})
   const [retryable, setRetryable] = useState(false)
+  const [reviewedGapIds, setReviewedGapIds] = useState<string[]>([])
   const activeController = useRef<AbortController | null>(null)
   const requestId = useRef(0)
   const resultRef = useRef<MatchAnalysisResponse | null>(null)
@@ -42,7 +43,17 @@ export function AnalysisProvider({ children }: { children: ReactNode }) {
     setError(null)
     setFieldErrors({})
     setRetryable(false)
+    setReviewedGapIds([])
   }, [])
+
+  const setGapReviewed = useCallback((gapId: string, reviewed: boolean) => {
+    setReviewedGapIds((current) => {
+      if (reviewed) return current.includes(gapId) ? current : [...current, gapId]
+      return current.filter((currentId) => currentId !== gapId)
+    })
+  }, [])
+
+  const resetReviewedGaps = useCallback(() => setReviewedGapIds([]), [])
 
   const analyze = useCallback(async (payload: AnalysisSubmissionPayload): Promise<boolean> => {
     activeController.current?.abort()
@@ -59,6 +70,7 @@ export function AnalysisProvider({ children }: { children: ReactNode }) {
       if (currentRequestId !== requestId.current) return false
       resultRef.current = analysis
       setResult(analysis)
+      setReviewedGapIds([])
       setStatus('success')
       return true
     } catch (requestError: unknown) {
@@ -90,7 +102,7 @@ export function AnalysisProvider({ children }: { children: ReactNode }) {
   }, [])
 
   return (
-    <AnalysisContext.Provider value={{ result, status, error, fieldErrors, retryable, analyze, cancelAnalysis, clearAnalysis, clearRequestError }}>
+    <AnalysisContext.Provider value={{ result, status, error, fieldErrors, retryable, reviewedGapIds, analyze, cancelAnalysis, clearAnalysis, clearRequestError, setGapReviewed, resetReviewedGaps }}>
       {children}
     </AnalysisContext.Provider>
   )

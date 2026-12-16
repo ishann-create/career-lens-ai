@@ -10,10 +10,13 @@ export interface AnalysisContextValue {
   error: string | null
   fieldErrors: AnalysisFormErrors
   retryable: boolean
+  reviewedGapIds: string[]
   analyze: (payload: AnalysisSubmissionPayload) => Promise<boolean>
   cancelAnalysis: () => void
   clearAnalysis: () => void
   clearRequestError: () => void
+  setGapReviewed: (gapId: string, reviewed: boolean) => void
+  resetReviewedGaps: () => void
 }
 
 export const AnalysisContext = createContext<AnalysisContextValue | null>(null)
