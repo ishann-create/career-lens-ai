@@ -1,8 +1,8 @@
 # CareerLens AI authentication security foundation
 
-This document describes the reusable security pieces added for future login
-features. They do **not** add registration, login, logout, authentication
-middleware, or protected API endpoints. The existing `users` and
+This document describes the reusable authentication security pieces,
+registration, login, current-user lookup, and logout. Protected API endpoints
+are still future work. The existing `users` and
 `user_sessions` tables are not changed by this work.
 
 ## Configuration
@@ -58,9 +58,117 @@ Incorrect passwords and malformed hashes return a normal verification failure.
 Operational Argon2 failures raise a safe `PasswordSecurityError` that does not
 include the password or stored hash.
 
+## User registration
+
+`POST /api/v1/auth/register` accepts a JSON object containing `full_name`,
+`email`, and `password`. The response contains only `id`, `full_name`,
+normalized `email`, and `created_at`. Registration does not sign the user in,
+create a `user_sessions` row, or set a cookie.
+
+Names are trimmed, must contain non-whitespace text, and are limited to the
+database's 150-character column. Email is validated with the installed
+`email-validator` library without a DNS lookup, trimmed, normalized, and
+lowercased before storage. This matches the `uq_users_email_normalized`
+database uniqueness constraint and its lowercase check. Passwords use
+`SecretStr` at the request boundary and the configured length policy before
+Argon2id hashing; the ORM receives only the resulting hash.
+
+The registration service commits only after the user row has been flushed and
+its generated UUID and creation timestamp are available. Any failure rolls
+back the session. PostgreSQL's named email unique constraint remains the final
+duplicate guard for concurrent requests; only that exact unique violation is
+reported as HTTP 409. Invalid input returns 422, database connection failures
+return 503, and other failures return a generic 500. Validation responses for
+this route omit submitted values, so a password is not echoed in error JSON.
+
+Returning an explicit duplicate-email response (409) can reveal whether an
+address already has an account. This is useful during development, but a public
+deployment should weigh account enumeration against the user experience and
+may choose a generic response or email-confirmation flow.
+
+## User login
+
+`POST /api/v1/auth/login` accepts `email` and `password`. Email is trimmed,
+validated, normalized and lowercased using the same function as registration.
+The password is preserved exactly, including leading and trailing spaces.
+Unknown addresses, incorrect passwords, and inactive accounts receive the
+same generic HTTP 401 response. Unknown and inactive accounts also perform a
+dummy Argon2 verification to reduce obvious timing differences.
+
+Successful login generates a new opaque random session token. The database
+stores only its 32-byte SHA-256 digest in `user_sessions.token_hash`, with an
+aware UTC expiry and a null `revoked_at`. The session is committed before the
+response sets the raw token in the configured host-only HttpOnly cookie. The
+JSON body matches the public registration fields (`id`, `full_name`, `email`,
+`created_at`) and never contains the password or session token. Login and
+registration responses use `Cache-Control: no-store`. Database failures are
+rolled back and returned with sanitized 503 or 500 messages; a failed commit
+does not issue a cookie.
+
+For local testing, start the API from `backend` with
+`python -m uvicorn app.main:app --reload`, then open
+`http://127.0.0.1:8000/docs`. Use a synthetic account created through the
+registration endpoint, then call `/api/v1/auth/login` with its email and
+password. Local HTTP settings intentionally omit the cookie's `Secure` flag;
+production settings require it and must run behind HTTPS. The cookie is not
+shown in the JSON response.
+
+## Current authenticated user
+
+`GET /api/v1/auth/me` uses the reusable `get_current_user` dependency from
+`app/security/dependencies.py`. The dependency reads only the configured
+HttpOnly cookie, validates its opaque token, hashes it, and looks up the
+matching `user_sessions` row with its associated user. It returns the user
+only when the digest matches, the session is not revoked or expired, and the
+account is active. Expiration is checked against aware UTC time, including the
+exact boundary (`now >= expires_at`). The lookup is read-only: it does not
+create a session, renew expiry, or set another cookie. Future user-owned API
+routes can use `Depends(get_current_user)` to apply the same check.
+
+The response contains only `id`, `full_name`, normalized `email`, and
+`created_at`, matching registration and login. Missing, empty, malformed,
+unknown, expired, revoked, or otherwise invalid sessions receive the same
+generic HTTP 401 response. Database unavailability returns a sanitized HTTP
+503. Successful and failed authentication responses use
+`Cache-Control: no-store`; a user ID or query-string token is not accepted as
+authentication input.
+
+To try it in Swagger UI, start the API from `backend` with
+`python -m uvicorn app.main:app --reload` and visit
+`http://127.0.0.1:8000/docs`. First create or use a synthetic account and call
+`POST /api/v1/auth/login`; the browser receives the HttpOnly cookie. Then call
+`GET /api/v1/auth/me` in the same Swagger page. Swagger cannot display the
+HttpOnly token value, which is intentional. Calling `/auth/me` without a valid
+cookie should return the generic 401 response.
+
+## Logout
+
+`POST /api/v1/auth/logout` reads only the configured cookie. For a valid token,
+it computes the SHA-256 digest and performs one conditional update for that
+digest where `revoked_at IS NULL` and `expires_at` is still in the future. The
+database update and its conditions make concurrent and repeated requests safe:
+only the current session can be revoked, and an existing `revoked_at` timestamp
+is never overwritten. Session rows are retained. Missing, empty, malformed,
+unknown, expired, and already revoked sessions are treated idempotently.
+
+Logout returns HTTP 204 with an empty body and deletes the configured cookie
+using the existing cookie helper. The deletion uses the same name, path,
+host-only scope, `HttpOnly`, `Secure`, and `SameSite` settings, with `Max-Age=0`
+and an expiration value. An absent or malformed cookie is cleared without
+opening a database session. If a database transaction fails, the endpoint
+returns a sanitized 503 and does not send a success response or delete the
+cookie, so the browser can retry logout. Responses include a
+`Cache-Control: no-store` header.
+
+In Swagger UI, sign in through `POST /api/v1/auth/login`, call
+`GET /api/v1/auth/me` to confirm the browser's HttpOnly cookie is active, then
+call `POST /api/v1/auth/logout`. It should return 204; a subsequent `/auth/me`
+call should return 401. Calling logout again is safe and returns 204. The
+HttpOnly token is not visible in Swagger's response body.
+
 ## Database-backed session design
 
-The future session flow should generate a new opaque token for each login with
+The login flow generates a new opaque token for each sign-in with
 `secrets.token_urlsafe(32)` or the configured byte count. The raw token is
 returned only to the cookie helper for browser delivery. Store only the
 32-byte SHA-256 digest in `user_sessions.token_hash`; on a later request,
@@ -71,7 +179,8 @@ has high random entropy; it is not appropriate for user passwords.
 The configured default lifetime is seven days. Expiration timestamps are
 timezone-aware UTC. A session is expired at the exact boundary (`now >=
 expires_at`) and naive datetimes are rejected. Future session checks should
-also reject revoked sessions and inactive users.
+also reject revoked sessions and inactive users. `GET /api/v1/auth/me` now
+enforces these checks for the current user.
 
 ## Browser cookies
 
@@ -90,18 +199,18 @@ the frontend deployment.
 
 ## Remaining security work
 
-Before authentication is exposed, implement and review:
+Before this feature is exposed publicly or protected features are enabled,
+implement and review:
 
-- Registration with normalized, verified email addresses and Argon2 hashing.
-- Login that verifies hashes, rotates a session token, and stores only its digest.
-- Logout and session revocation, including revocation on password reset and
-  account deactivation.
-- Authentication middleware/dependencies and ownership checks on every
-  user-specific database operation.
+- Email ownership verification before enabling account-sensitive workflows.
+- Session revocation on password reset and account deactivation.
+- Ownership checks on every user-specific database operation that is added.
 - CSRF defenses for cookie-authenticated state changes.
-- Login and registration rate limiting, generic login errors, and monitoring
+- Login and registration rate limiting and monitoring
   that never records credentials, hashes, or tokens.
 - Production HTTPS, secure cookie deployment settings, and secret management.
 
-No registration/login/logout routes or middleware are implemented in this
-step. No database schema or migration was changed.
+Registration, login, current-user lookup, and logout are implemented.
+Protected APIs, CSRF defenses, and rate limiting are not. The
+application is not production-ready until these protections are completed.
+No database schema or migration was changed.

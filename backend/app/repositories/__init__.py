@@ -1,0 +1,1 @@
+"""Focused database access functions."""
