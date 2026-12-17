@@ -3,8 +3,10 @@
 from collections.abc import Iterator
 from pathlib import Path
 from uuid import uuid4
+from types import SimpleNamespace
 
 import pytest
+from fastapi import Request
 from alembic import command
 from alembic.config import Config
 from alembic.script import ScriptDirectory
@@ -12,6 +14,7 @@ from sqlalchemy import inspect, text
 from sqlalchemy.engine import Connection, Engine
 from sqlalchemy.orm import Session
 
+from app.api import auth as auth_api
 from app.db.integration_config import (
     IntegrationDatabaseSettings,
     load_integration_database_settings,
@@ -30,6 +33,17 @@ from app.models import (
     UserSession,
     metadata,
 )
+from app.core.auth_config import AuthSettings
+from app.core.csrf_config import CsrfSettings
+from app.core.rate_limit_config import RateLimitSettings
+from app.main import app
+from app.security import cookies
+from app.security import csrf as csrf_security
+from app.security import dependencies as auth_dependencies
+from app.security import rate_limit_dependencies
+from app.security.csrf_dependencies import get_csrf_database
+from app.security.rate_limiter import InMemoryRateLimiter
+from app.services import login_service, registration_service
 
 
 BACKEND_DIR = Path(__file__).resolve().parents[2]
@@ -228,6 +242,118 @@ def database_session(
         session.close()
         if outer_transaction.is_active:
             outer_transaction.rollback()
+
+
+@pytest.fixture
+def auth_api_integration_context(
+    monkeypatch: pytest.MonkeyPatch,
+    database_session: Session,
+):
+    """Override API database dependencies with the isolated rollback session."""
+    auth_settings = AuthSettings(
+        _env_file=None,
+        app_env="testing",
+        session_expire_minutes=30,
+    )
+    csrf_settings = CsrfSettings(
+        secret_key=b"I" * 32,
+        cookie_name="career_lens_csrf",
+        header_name="X-CSRF-Token",
+        token_ttl_seconds=900,
+        trusted_origins=frozenset({"http://localhost:5173"}),
+    )
+    rate_settings = RateLimitSettings(
+        hash_key=b"R" * 32,
+        max_identities=10_000,
+        login_ip_max=100,
+        login_ip_window=60,
+        login_account_max=100,
+        login_account_window=300,
+        registration_ip_max=100,
+        registration_ip_window=600,
+        csrf_ip_max=100,
+        csrf_ip_window=60,
+        resume_ip_max=100,
+        resume_ip_window=60,
+        recommendation_ip_max=100,
+        recommendation_ip_window=60,
+        interview_ip_max=100,
+        interview_ip_window=60,
+    )
+
+    monkeypatch.setattr(cookies, "get_auth_settings", lambda: auth_settings)
+    monkeypatch.setattr(csrf_security, "get_auth_settings", lambda: auth_settings)
+    monkeypatch.setattr(registration_service, "get_auth_settings", lambda: auth_settings)
+    monkeypatch.setattr(login_service, "get_auth_settings", lambda: auth_settings)
+    monkeypatch.setattr(
+        csrf_security.csrf_config,
+        "get_csrf_settings",
+        lambda: csrf_settings,
+    )
+    monkeypatch.setattr(
+        rate_limit_dependencies,
+        "get_rate_limit_settings",
+        lambda: rate_settings,
+    )
+
+    def override_session():
+        yield database_session
+
+    def override_csrf_database(request: Request):
+        from app.security.cookies import read_session_cookie
+
+        if read_session_cookie(request) is None:
+            yield None
+        else:
+            yield database_session
+
+    def override_optional_logout_database(request: Request):
+        from app.security.cookies import read_session_cookie
+
+        if read_session_cookie(request) is None:
+            yield None
+        else:
+            yield database_session
+
+    dependency_keys = (
+        auth_api.get_registration_db,
+        auth_api.get_login_db,
+        auth_dependencies.get_authenticated_db,
+        auth_dependencies.get_logout_db,
+        get_csrf_database,
+        rate_limit_dependencies.get_rate_limiter,
+    )
+    previous = {
+        dependency: app.dependency_overrides.get(dependency)
+        for dependency in dependency_keys
+    }
+    for dependency in dependency_keys[:-1]:
+        app.dependency_overrides[dependency] = (
+            override_csrf_database
+            if dependency is get_csrf_database
+            else (
+                override_optional_logout_database
+                if dependency is auth_dependencies.get_logout_db
+                else override_session
+            )
+        )
+    limiter = InMemoryRateLimiter(max_identities=10_000)
+    app.dependency_overrides[rate_limit_dependencies.get_rate_limiter] = lambda: limiter
+
+    try:
+        yield SimpleNamespace(
+            auth_settings=auth_settings,
+            csrf_settings=csrf_settings,
+            rate_settings=rate_settings,
+            database_session=database_session,
+            limiter=limiter,
+        )
+    finally:
+        for dependency, prior_override in previous.items():
+            if prior_override is None:
+                app.dependency_overrides.pop(dependency, None)
+            else:
+                app.dependency_overrides[dependency] = prior_override
 
 
 @pytest.fixture

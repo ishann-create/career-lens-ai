@@ -65,6 +65,33 @@ Migration setup is separate from these per-test transactions. The Alembic
 revision runs transactionally against PostgreSQL, and persistence is checked
 after its connection closes. Integration tests do not use `create_all()`.
 
+## Authentication lifecycle integration tests
+
+`tests/integration/test_auth_registration_persistence.py` keeps the focused
+registration service tests. `tests/integration/test_auth_lifecycle.py` adds
+HTTP-level coverage for registration, login, `/auth/me`, CSRF checks, rate
+limiting, and logout. It uses the actual FastAPI routes, password hashing,
+session-token hashing, database repositories, and CSRF validation. Test-only
+settings, the rate limiter, and database dependencies are overridden so all
+database writes use the guarded per-test transaction; production behavior is
+not bypassed. The tests verify separate browser clients, session revocation,
+and that unrelated sessions remain active.
+
+Run them only after checking the dedicated database safeguards and local
+`.env.test` configuration above:
+
+```powershell
+Set-Location C:\projects\career-lens-ai\backend
+$env:RUN_DATABASE_INTEGRATION_TESTS = "1"
+python -m pytest tests/integration/test_auth_registration_persistence.py tests/integration/test_auth_lifecycle.py -v
+Remove-Item Env:RUN_DATABASE_INTEGRATION_TESTS
+```
+
+As with the other data tests, endpoint commits are contained by a savepoint
+inside the fixture's outer transaction and rolled back at teardown. Ordinary
+`python -m pytest` runs leave the live integration tests skipped and do not
+connect to PostgreSQL. No development database or credentials are used.
+
 ## Running tests
 
 From PowerShell, in the backend directory:
