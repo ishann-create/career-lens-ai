@@ -2,6 +2,7 @@
 
 import asyncio
 import hashlib
+from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 from http.cookies import SimpleCookie
 from types import SimpleNamespace
@@ -109,16 +110,21 @@ def login_context(monkeypatch):
             app.dependency_overrides[auth_api.get_login_db] = previous
 
 
-def add_test_user(session: FakeSession, *, active: bool = True) -> User:
+def add_test_user(
+    session: FakeSession,
+    *,
+    email: str = EMAIL,
+    active: bool = True,
+) -> User:
     user = User(
         full_name="Synthetic User",
-        email_normalized=EMAIL,
+        email_normalized=email,
         password_hash=_TEST_HASHER.hash(PASSWORD),
         is_active=active,
     )
     user.id = uuid4()
     user.created_at = datetime.now(UTC)
-    session.users[EMAIL] = user
+    session.users[email] = user
     return user
 
 
@@ -183,6 +189,100 @@ def test_success_creates_digest_only_session_and_sets_cookie(login_context):
     assert stored.expires_at.tzinfo is not None
     remaining = stored.expires_at - datetime.now(UTC)
     assert timedelta(minutes=29) < remaining <= timedelta(minutes=30)
+
+
+def test_account_failure_limit_uses_normalized_email_for_known_and_unknown_users(
+    login_context,
+    monkeypatch,
+    synthetic_rate_limit_settings,
+):
+    monkeypatch.setattr(
+        "app.security.rate_limit_dependencies.get_rate_limit_settings",
+        lambda: replace(synthetic_rate_limit_settings, login_account_max=2),
+    )
+
+    known_email = "known.account@example.com"
+    add_test_user(login_context.session, email=known_email)
+    known_failure = post_login(
+        payload(email=known_email, password="wrong synthetic password")
+    )
+    missing_email = "missing.account@example.com"
+    first = post_login(payload(email=missing_email, password="wrong synthetic password"))
+    second = post_login(payload(email=missing_email.upper(), password="wrong synthetic password"))
+    blocked = post_login(payload(email=missing_email, password="wrong synthetic password"))
+
+    assert known_failure.status_code == first.status_code == second.status_code == 401
+    assert known_failure.json() == first.json() == second.json() == {
+        "detail": "Invalid email or password."
+    }
+    assert blocked.status_code == 429
+    assert blocked.json() == {"detail": "Too many requests. Please try again later."}
+    assert missing_email not in blocked.text
+    assert "password" not in blocked.text.lower()
+
+
+def test_successful_login_resets_account_failures_but_invalid_csrf_does_not(
+    login_context,
+    monkeypatch,
+    synthetic_rate_limit_settings,
+):
+    limited_settings = replace(
+        synthetic_rate_limit_settings,
+        login_ip_max=10,
+        login_account_max=2,
+    )
+    monkeypatch.setattr(
+        "app.security.rate_limit_dependencies.get_rate_limit_settings",
+        lambda: limited_settings,
+    )
+    add_test_user(login_context.session)
+
+    async def invalid_csrf_request():
+        transport = httpx.ASGITransport(app=app)
+        async with httpx.AsyncClient(transport=transport, base_url="http://testserver") as client:
+            csrf_response = await client.get("/api/v1/auth/csrf")
+            assert csrf_response.status_code == 200
+            return await client.post(
+                "/api/v1/auth/login",
+                json=payload(),
+                headers={
+                    "Origin": "http://localhost:5173",
+                    "X-CSRF-Token": "invalid-synthetic-token",
+                },
+            )
+
+    assert asyncio.run(invalid_csrf_request()).status_code == 403
+    assert post_login(payload(password="wrong synthetic password")).status_code == 401
+    assert post_login(payload()).status_code == 200
+
+    assert post_login(payload(password="wrong synthetic password")).status_code == 401
+    assert post_login(payload(password="wrong synthetic password")).status_code == 401
+    blocked = post_login(payload(password="wrong synthetic password"))
+    assert blocked.status_code == 429
+
+
+def test_successful_login_does_not_reset_the_ip_request_budget(
+    login_context,
+    monkeypatch,
+    synthetic_rate_limit_settings,
+):
+    monkeypatch.setattr(
+        "app.security.rate_limit_dependencies.get_rate_limit_settings",
+        lambda: replace(
+            synthetic_rate_limit_settings,
+            login_ip_max=2,
+            login_account_max=5,
+        ),
+    )
+    add_test_user(login_context.session)
+
+    assert post_login(payload()).status_code == 200
+    assert post_login(payload()).status_code == 200
+    blocked = post_login(payload())
+
+    assert blocked.status_code == 429
+    assert blocked.headers["cache-control"] == "no-store"
+    assert int(blocked.headers["retry-after"]) > 0
 
 
 def test_login_preserves_password_whitespace_and_normalizes_email(login_context):

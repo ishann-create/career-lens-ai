@@ -1,5 +1,5 @@
 import axios from 'axios'
-import { apiClient } from './client'
+import { apiClient, getRateLimitMessage } from './client'
 import type { AnalysisSubmissionPayload } from '../types/analysis'
 import type { MatchAnalysisResponse } from '../types/match'
 
@@ -148,6 +148,12 @@ function getHttpError(error: unknown): MatchApiError {
   }
 
   const status = error.response.status
+  if (status === 429) {
+    return new MatchApiError(
+      getRateLimitMessage(error.response.headers['retry-after']),
+      { status, retryable: false },
+    )
+  }
   const messages: Record<number, string> = {
     400: 'The backend could not read this document. Try another valid PDF or DOCX file.',
     413: 'This file is larger than the backend upload limit of 5 MB.',

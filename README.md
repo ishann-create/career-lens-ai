@@ -59,9 +59,11 @@ CSRF-token endpoints. Configure the required CSRF signing key and trusted
 origins from `backend/.env.example`; never use the placeholder key. See
 [the authentication security guide](docs/authentication-design.md) for safe
 PowerShell key generation, local host guidance, Swagger steps, and remaining
-production requirements. Cookie authentication is not production-ready until
-HTTPS, rate limiting, account verification, and a reviewed deployment-specific
-CSRF/CORS policy are in place.
+production requirements. Local process-based rate limits are configured in
+the same example file; see [the rate limiting guide](docs/rate-limiting.md).
+They are not shared across workers and do not provide distributed production
+protection. Cookie authentication is not production-ready until HTTPS, account
+verification, and a reviewed deployment-specific CSRF/CORS policy are in place.
 
 ### Development and Deployment
 - Git and GitHub

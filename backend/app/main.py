@@ -83,6 +83,7 @@ app.add_middleware(
     allow_credentials=True,
     allow_methods=["GET", "HEAD", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
     allow_headers=get_cors_allowed_headers(),
+    expose_headers=["Retry-After"],
 )
 
 app.include_router(resumes_router)

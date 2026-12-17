@@ -1,5 +1,5 @@
 import axios from 'axios'
-import { apiClient } from './client'
+import { apiClient, getRateLimitMessage } from './client'
 import type { InterviewDifficulty, InterviewGenerationRequest, InterviewQuestion, InterviewResponse } from '../types/interviews'
 
 const DEFAULT_INTERVIEW_TIMEOUT_MS = 180_000
@@ -112,6 +112,12 @@ function toInterviewError(error: unknown): InterviewApiError {
     return new InterviewApiError('Could not reach the interview service. Check that the backend is running.')
   }
   const status = error.response.status
+  if (status === 429) {
+    return new InterviewApiError(
+      getRateLimitMessage(error.response.headers['retry-after']),
+      status,
+    )
+  }
   const messages: Record<number, string> = {
     400: 'The backend could not read this resume. Choose a valid PDF or DOCX file.',
     413: 'The resume is larger than the backend upload limit of 5 MB.',

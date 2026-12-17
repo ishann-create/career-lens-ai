@@ -2,12 +2,13 @@
 
 from typing import Annotated
 
-from fastapi import APIRouter, File, HTTPException, UploadFile, status
+from fastapi import APIRouter, Depends, File, HTTPException, UploadFile, status
 from pydantic import BaseModel
 
 from app.services.resume_parser import ResumeParsingError
 from app.services.resume_processor import ResumeUploadError, process_resume_upload
 from app.services.skill_extractor import extract_skills
+from app.security.rate_limit_dependencies import rate_limit_ip
 
 router = APIRouter(prefix="/api/v1/resumes", tags=["resumes"])
 
@@ -28,7 +29,11 @@ class ResumeExtractionResponse(BaseModel):
     total_skills: int
 
 
-@router.post("/extract", response_model=ResumeExtractionResponse)
+@router.post(
+    "/extract",
+    response_model=ResumeExtractionResponse,
+    dependencies=[Depends(rate_limit_ip("resume_ip"))],
+)
 async def extract_resume(
     file: Annotated[
         UploadFile,

@@ -1,6 +1,6 @@
 ﻿"""Multipart resume and job-description matching endpoint."""
 from typing import Annotated
-from fastapi import APIRouter, File, Form, HTTPException, UploadFile, status
+from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile, status
 from pydantic import ValidationError
 from starlette.concurrency import run_in_threadpool
 from app.schemas.job import JobAnalysisRequest
@@ -9,10 +9,15 @@ from app.services.matching_engine import analyze_resume_job_match
 from app.services.skill_gap_analyzer import analyze_skill_gaps
 from app.services.resume_parser import ResumeParsingError
 from app.services.resume_processor import ResumeUploadError, process_resume_upload
+from app.security.rate_limit_dependencies import rate_limit_ip
 
 router = APIRouter(prefix="/api/v1/matches", tags=["matches"])
 
-@router.post("/analyze", response_model=MatchResponse)
+@router.post(
+    "/analyze",
+    response_model=MatchResponse,
+    dependencies=[Depends(rate_limit_ip("resume_ip"))],
+)
 async def analyze_match(
     file: Annotated[UploadFile, File(description="PDF or DOCX resume, up to 5 MB")],
     job_description: Annotated[str, Form(min_length=20, max_length=20_000)],

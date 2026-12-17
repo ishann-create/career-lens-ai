@@ -11,6 +11,21 @@ export function setCsrfToken(token: string | null): void {
   inMemoryCsrfToken = token
 }
 
+/** Build a readable 429 message without trusting malformed Retry-After data. */
+export function getRateLimitMessage(retryAfter: unknown): string {
+  if (typeof retryAfter !== 'string' && typeof retryAfter !== 'number') {
+    return 'Too many requests. Please try again later.'
+  }
+
+  const seconds = Number(retryAfter)
+  if (!Number.isSafeInteger(seconds) || seconds <= 0) {
+    return 'Too many requests. Please try again later.'
+  }
+  const boundedSeconds = Math.min(seconds, 86_400)
+  const unit = boundedSeconds === 1 ? 'second' : 'seconds'
+  return `Too many requests. Please try again in ${boundedSeconds} ${unit}.`
+}
+
 function getApiBaseUrl(): string {
   const configuredUrl = import.meta.env.VITE_API_BASE_URL?.trim() || DEFAULT_API_BASE_URL
   let parsedUrl: URL

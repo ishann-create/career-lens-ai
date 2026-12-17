@@ -30,6 +30,13 @@ from app.security.csrf import (
 )
 from app.security.csrf_dependencies import get_csrf_session_token, require_csrf
 from app.security.dependencies import get_current_user, get_logout_db
+from app.security.rate_limit_dependencies import (
+    consume_login_account_attempt,
+    rate_limit_ip,
+    reset_login_account_attempt,
+    get_rate_limiter,
+)
+from app.security.rate_limiter import RateLimitStore
 from app.services.login_service import (
     InvalidCredentialsError,
     LoginDatabaseUnavailable,
@@ -77,6 +84,7 @@ def get_login_db() -> Generator[Session, None, None]:
 
 @router.get(
     "/csrf",
+    dependencies=[Depends(rate_limit_ip("csrf_ip"))],
     response_model=CsrfTokenResponse,
     status_code=status.HTTP_200_OK,
     summary="Get a CSRF token",
@@ -108,7 +116,10 @@ def get_csrf(
 
 @router.post(
     "/register",
-    dependencies=[Depends(require_csrf)],
+    dependencies=[
+        Depends(require_csrf),
+        Depends(rate_limit_ip("registration_ip")),
+    ],
     response_model=RegisteredUserResponse,
     status_code=status.HTTP_201_CREATED,
     summary="Register a user account",
@@ -159,7 +170,7 @@ def register(
 
 @router.post(
     "/login",
-    dependencies=[Depends(require_csrf)],
+    dependencies=[Depends(require_csrf), Depends(rate_limit_ip("login_ip"))],
     response_model=RegisteredUserResponse,
     status_code=status.HTTP_200_OK,
     summary="Sign in to a user account",
@@ -178,8 +189,10 @@ def login(
     request: LoginRequest,
     response: Response,
     session: Session = Depends(get_login_db),
+    limiter: RateLimitStore = Depends(get_rate_limiter),
 ) -> RegisteredUserResponse:
     """Verify account credentials and issue a cookie after commit."""
+    account_key = consume_login_account_attempt(str(request.email), limiter)
     try:
         result = login_user(
             session,
@@ -188,6 +201,7 @@ def login(
         )
         # login_user returns only after its transaction has committed.
         set_session_cookie(response, result.session_token, result.expires_at)
+        reset_login_account_attempt(account_key, limiter)
         return result.user
     except RegistrationInputError as error:
         raise HTTPException(

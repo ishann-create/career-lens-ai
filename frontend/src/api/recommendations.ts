@@ -1,5 +1,5 @@
 import axios from 'axios'
-import { apiClient } from './client'
+import { apiClient, getRateLimitMessage } from './client'
 import { isMatchAnalysisResponse } from './matches'
 import type { AnalysisSubmissionPayload } from '../types/analysis'
 import type { RecommendationAnalysisResponse, RecommendationHealth } from '../types/recommendations'
@@ -100,6 +100,12 @@ function toRecommendationError(error: unknown): RecommendationApiError {
     return new RecommendationApiError('Could not reach the recommendation service. Check that the backend is running.')
   }
   const status = error.response.status
+  if (status === 429) {
+    return new RecommendationApiError(
+      getRateLimitMessage(error.response.headers['retry-after']),
+      status,
+    )
+  }
   const messages: Record<number, string> = {
     400: 'The backend could not read this resume. Choose a valid PDF or DOCX file.',
     413: 'The resume is larger than the backend upload limit of 5 MB.',

@@ -278,13 +278,14 @@ implement and review:
 - Email ownership verification before enabling account-sensitive workflows.
 - Session revocation on password reset and account deactivation.
 - Ownership checks on every user-specific database operation that is added.
-- Login and registration rate limiting and monitoring
+- Shared multi-worker rate-limit storage and monitoring
   that never records credentials, hashes, or tokens.
 - Production HTTPS, secure cookie deployment settings, and secret management.
 
 Registration, login, current-user lookup, logout, and CSRF protection for
 these browser authentication endpoints are implemented. Protected APIs and
-rate limiting are not. Email ownership verification, deployment-specific
-HTTPS/origin configuration, and a reviewed defense-in-depth CSRF policy are
-still required. The application is not production-ready.
+local rate limits are described in [rate-limiting.md](rate-limiting.md).
+Email ownership verification, deployment-specific HTTPS/origin configuration,
+shared multi-worker rate limiting, and a reviewed defense-in-depth CSRF policy
+are still required. The application is not production-ready.
 No database schema or migration was changed.

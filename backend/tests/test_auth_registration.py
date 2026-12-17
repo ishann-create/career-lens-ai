@@ -1,6 +1,7 @@
 """Registration API tests using a synthetic in-memory session double."""
 
 import asyncio
+from dataclasses import replace
 from datetime import UTC, datetime
 from types import SimpleNamespace
 from uuid import UUID, uuid4
@@ -354,3 +355,27 @@ def test_hashing_failure_rolls_back_and_returns_safe_error(monkeypatch, registra
     assert "synthetic secret hash backend detail" not in response.text
     assert registration_session.rollbacks == 1
     assert registration_session.users == {}
+
+
+def test_registration_ip_limit_returns_safe_retry_response(
+    monkeypatch,
+    registration_session,
+    synthetic_rate_limit_settings,
+):
+    monkeypatch.setattr(
+        "app.security.rate_limit_dependencies.get_rate_limit_settings",
+        lambda: replace(
+            synthetic_rate_limit_settings,
+            registration_ip_max=1,
+            registration_ip_window=600,
+        ),
+    )
+    first = post_registration(registration_payload())
+    blocked = post_registration(registration_payload(email="second@example.com"))
+
+    assert first.status_code == 201
+    assert blocked.status_code == 429
+    assert blocked.json() == {"detail": "Too many requests. Please try again later."}
+    assert int(blocked.headers["retry-after"]) > 0
+    assert blocked.headers["cache-control"] == "no-store"
+    assert "second@example.com" not in blocked.text
