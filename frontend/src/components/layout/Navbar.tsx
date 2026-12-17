@@ -1,11 +1,8 @@
 import { useEffect, useState } from 'react'
 import { Menu, X } from 'lucide-react'
+import { Link, useNavigate } from 'react-router-dom'
 import { Button, Container } from '../ui'
 import { Logo } from './Logo'
-
-interface NavbarProps {
-  onStartAnalysis: () => void
-}
 
 const links = [
   { label: 'Features', href: '#features' },
@@ -13,8 +10,9 @@ const links = [
   { label: 'View example', href: '#product-preview' },
 ]
 
-export function Navbar({ onStartAnalysis }: NavbarProps) {
+export function Navbar() {
   const [menuOpen, setMenuOpen] = useState(false)
+  const navigate = useNavigate()
 
   useEffect(() => {
     function closeOnEscape(event: KeyboardEvent) {
@@ -62,7 +60,14 @@ export function Navbar({ onStartAnalysis }: NavbarProps) {
               {link.label}
             </a>
           ))}
-          <Button size="medium" className="mt-1 w-full md:ml-1 md:mt-0 md:w-auto" onClick={() => { closeMenu(); onStartAnalysis() }}>
+          <Link
+            to="/login"
+            onClick={closeMenu}
+            className="rounded-control px-3 py-3 text-sm font-medium text-secondary transition-colors duration-ui hover:text-heading focus-visible:text-heading md:px-0 md:py-2"
+          >
+            Sign in
+          </Link>
+          <Button size="medium" className="mt-1 w-full md:ml-1 md:mt-0 md:w-auto" onClick={() => { closeMenu(); navigate('/register') }}>
             Get started
           </Button>
         </nav>

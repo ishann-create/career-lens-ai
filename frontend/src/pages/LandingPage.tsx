@@ -13,7 +13,7 @@ function LandingPage() {
 
   return (
     <div id="top" className="min-h-screen bg-background text-heading">
-      <Navbar onStartAnalysis={openAnalysis} />
+      <Navbar />
       <main id="main-content" tabIndex={-1}>
         <Hero onStartAnalysis={openAnalysis} />
         <ProductPreview className="px-4 pb-14 sm:px-6 sm:pb-16" />

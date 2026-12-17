@@ -4,13 +4,17 @@ import AnalyzePage from '../pages/AnalyzePage'
 import DesignSystemPage from '../pages/DesignSystemPage'
 import InterviewPage from '../pages/InterviewPage'
 import LandingPage from '../pages/LandingPage'
+import LoginPage from '../pages/LoginPage'
 import NotFoundPage from '../pages/NotFoundPage'
 import RecommendationsPage from '../pages/RecommendationsPage'
+import RegisterPage from '../pages/RegisterPage'
 import ResultsPage from '../pages/ResultsPage'
 import { WorkspaceLayout } from '../components/layout/WorkspaceLayout'
 import { AnalysisProvider } from '../context/AnalysisContext'
 
 const pageTitles: Record<string, string> = {
+  '/login': 'Sign in | CareerLens AI',
+  '/register': 'Create account | CareerLens AI',
   '/': 'CareerLens AI — Resume Analysis & Job Matching',
   '/analyze': 'Resume analysis | CareerLens AI',
   '/results': 'Analysis results | CareerLens AI',
@@ -50,6 +54,8 @@ export function AppRoutes() {
       <RouteEffects />
       <Routes>
         <Route path="/" element={<LandingPage />} />
+        <Route path="/login" element={<LoginPage />} />
+        <Route path="/register" element={<RegisterPage />} />
         <Route element={<AnalysisProvider><WorkspaceLayout /></AnalysisProvider>}>
           <Route path="analyze" element={<AnalyzePage />} />
           <Route path="results" element={<ResultsPage />} />
