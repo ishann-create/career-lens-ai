@@ -68,3 +68,9 @@ class RegisteredUserResponse(BaseModel):
     full_name: str
     email: EmailStr
     created_at: datetime
+
+
+class CsrfTokenResponse(BaseModel):
+    """CSRF token held by the browser client in memory, never in storage."""
+
+    csrf_token: str

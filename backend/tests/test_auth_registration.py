@@ -10,6 +10,8 @@ import pytest
 from sqlalchemy.exc import IntegrityError, OperationalError
 
 from app.api import auth as auth_api
+from app.core import csrf_config
+from app.core.auth_config import AuthSettings
 from app.db.session import get_db
 from app.main import app
 from app.models import User
@@ -69,10 +71,23 @@ class FakeSession:
 
 @pytest.fixture
 def registration_session(monkeypatch):
-    from app.core.auth_config import AuthSettings
     from app.services import registration_service
 
     session = FakeSession()
+    auth_settings = AuthSettings(_env_file=None, app_env="testing")
+    monkeypatch.setattr(
+        csrf_config,
+        "get_csrf_settings",
+        lambda: csrf_config.CsrfSettings(
+            secret_key=b"R" * 32,
+            cookie_name="career_lens_csrf",
+            header_name="X-CSRF-Token",
+            token_ttl_seconds=3600,
+            trusted_origins=frozenset({"http://localhost:5173"}),
+        ),
+    )
+    monkeypatch.setattr("app.security.csrf.get_auth_settings", lambda: auth_settings)
+    monkeypatch.setattr("app.security.cookies.get_auth_settings", lambda: auth_settings)
     monkeypatch.setattr(
         registration_service,
         "get_auth_settings",
@@ -110,7 +125,16 @@ def post_registration(payload: dict) -> httpx.Response:
             transport=transport,
             base_url="http://testserver",
         ) as client:
-            return await client.post("/api/v1/auth/register", json=payload)
+            csrf_response = await client.get("/api/v1/auth/csrf")
+            assert csrf_response.status_code == 200
+            return await client.post(
+                "/api/v1/auth/register",
+                json=payload,
+                headers={
+                    "Origin": "http://localhost:5173",
+                    "X-CSRF-Token": csrf_response.json()["csrf_token"],
+                },
+            )
 
     return asyncio.run(send_request())
 

@@ -11,12 +11,19 @@ import pytest
 from sqlalchemy.exc import OperationalError
 
 from app.api import auth as auth_api
+from app.core import csrf_config
 from app.core.auth_config import AuthSettings
 from app.main import app
 from app.models import User, UserSession
 from app.security import cookies
 from app.security import dependencies as auth_dependencies
-from app.security.dependencies import get_authenticated_db, get_logout_db
+from app.security.csrf import validate_csrf_token
+from app.core import csrf_config
+from app.security.dependencies import (
+    get_authenticated_db,
+    get_logout_db,
+)
+from app.security.csrf_dependencies import get_csrf_database
 from app.security.tokens import generate_session_token, hash_session_token
 
 
@@ -88,7 +95,20 @@ def logout_context(monkeypatch):
     session = FakeSession()
     settings = TEST_SETTINGS
     monkeypatch.setattr(cookies, "get_auth_settings", lambda: settings)
+    monkeypatch.setattr("app.security.csrf.get_auth_settings", lambda: settings)
+    monkeypatch.setattr(
+        csrf_config,
+        "get_csrf_settings",
+        lambda: csrf_config.CsrfSettings(
+            secret_key=b"O" * 32,
+            cookie_name="career_lens_csrf",
+            header_name="X-CSRF-Token",
+            token_ttl_seconds=3600,
+            trusted_origins=frozenset({"http://localhost:5173"}),
+        ),
+    )
     previous_current = app.dependency_overrides.get(get_authenticated_db)
+    previous_csrf = app.dependency_overrides.get(get_csrf_database)
 
     def override_auth_db():
         yield session
@@ -101,6 +121,7 @@ def logout_context(monkeypatch):
 
     previous_logout_override = app.dependency_overrides.pop(get_logout_db, None)
     app.dependency_overrides[get_authenticated_db] = override_auth_db
+    app.dependency_overrides[get_csrf_database] = override_auth_db
     monkeypatch.setattr(auth_dependencies, "get_db", override_logout_db)
     try:
         yield SimpleNamespace(session=session, settings=settings)
@@ -111,6 +132,10 @@ def logout_context(monkeypatch):
             app.dependency_overrides.pop(get_authenticated_db, None)
         else:
             app.dependency_overrides[get_authenticated_db] = previous_current
+        if previous_csrf is None:
+            app.dependency_overrides.pop(get_csrf_database, None)
+        else:
+            app.dependency_overrides[get_csrf_database] = previous_csrf
 
 
 def make_user(email: str = "logout.user@example.com") -> User:
@@ -153,23 +178,34 @@ def request_api(
     *,
     token: str | None = None,
     cookie_name: str = COOKIE_NAME,
+    base_url: str = "http://testserver",
+    origin: str = "http://localhost:5173",
 ) -> httpx.Response:
     async def send_request() -> httpx.Response:
         transport = httpx.ASGITransport(app=app)
         async with httpx.AsyncClient(
             transport=transport,
-            base_url="http://testserver",
+            base_url=base_url,
         ) as client:
             if token is not None:
                 client.cookies.set(cookie_name, token)
-            return await client.request(method, path)
+            headers = None
+            if method.upper() in {"POST", "PUT", "PATCH", "DELETE"}:
+                csrf_response = await client.get("/api/v1/auth/csrf")
+                assert csrf_response.status_code == 200
+                headers = {
+                    "Origin": origin,
+                    "X-CSRF-Token": csrf_response.json()["csrf_token"],
+                }
+            return await client.request(method, path, headers=headers)
 
     return asyncio.run(send_request())
 
 
 def assert_cookie_deleted(response: httpx.Response, *, name: str = COOKIE_NAME) -> None:
     parsed = SimpleCookie()
-    parsed.load(response.headers["set-cookie"])
+    for header in response.headers.get_list("set-cookie"):
+        parsed.load(header)
     deleted = parsed[name]
     assert deleted["max-age"] == "0"
     assert deleted["expires"]
@@ -196,6 +232,7 @@ def test_logout_revokes_only_current_session_and_deletes_cookie(logout_context):
     assert response.content == b""
     assert response.headers["cache-control"] == "no-store"
     assert_cookie_deleted(response)
+    assert_cookie_deleted(response, name="career_lens_csrf")
     assert current.revoked_at is not None
     assert current.revoked_at.tzinfo is not None
     assert current.revoked_at.utcoffset() == timedelta(0)
@@ -251,6 +288,7 @@ def test_logout_is_idempotent_for_missing_or_invalid_sessions(logout_context, ca
     assert response.status_code == 204
     assert response.content == b""
     assert_cookie_deleted(response)
+    assert_cookie_deleted(response, name="career_lens_csrf")
     assert response.headers["cache-control"] == "no-store"
     assert "malformed-sensitive-token" not in response.text
     if token:
@@ -290,15 +328,32 @@ def test_logout_cookie_deletion_uses_configured_name_path_and_security_flags(
         session_cookie_name="custom_session_cookie",
     )
     monkeypatch.setattr(cookies, "get_auth_settings", lambda: secure_settings)
+    monkeypatch.setattr("app.security.csrf.get_auth_settings", lambda: secure_settings)
+    monkeypatch.setattr(
+        csrf_config,
+        "get_csrf_settings",
+        lambda: csrf_config.CsrfSettings(
+            secret_key=b"O" * 32,
+            cookie_name="career_lens_csrf",
+            header_name="X-CSRF-Token",
+            token_ttl_seconds=3600,
+            trusted_origins=frozenset(
+                {"http://localhost:5173", "https://localhost:5173"}
+            ),
+        ),
+    )
     response = request_api(
         "POST",
         "/api/v1/auth/logout",
         cookie_name=secure_settings.session_cookie_name,
+        base_url="https://testserver",
+        origin="https://localhost:5173",
     )
 
     assert response.status_code == 204
     parsed = SimpleCookie()
-    parsed.load(response.headers["set-cookie"])
+    for header in response.headers.get_list("set-cookie"):
+        parsed.load(header)
     deleted = parsed[secure_settings.session_cookie_name]
     assert deleted["max-age"] == "0"
     assert deleted["path"] == "/api/v1/auth"
@@ -358,6 +413,7 @@ def test_missing_cookie_clears_without_database_availability(logout_context):
     assert response.status_code == 204
     assert response.content == b""
     assert_cookie_deleted(response)
+    assert_cookie_deleted(response, name="career_lens_csrf")
     assert logout_context.session.db_open_count == 0
 
 
@@ -387,6 +443,37 @@ def test_revoked_session_is_rejected_by_current_user_endpoint(logout_context):
     assert stored.revoked_at is not None
     assert current_user_response.status_code == 401
     assert current_user_response.json() == {"detail": "Authentication required."}
+
+
+def test_logout_clears_csrf_cookie_and_invalidates_session_bound_token(logout_context):
+    token, stored = add_session(logout_context.session, make_user())
+    csrf_settings = csrf_config.get_csrf_settings()
+
+    async def send_logout():
+        transport = httpx.ASGITransport(app=app)
+        async with httpx.AsyncClient(
+            transport=transport,
+            base_url="http://testserver",
+        ) as client:
+            client.cookies.set(COOKIE_NAME, token)
+            csrf_response = await client.get("/api/v1/auth/csrf")
+            csrf_token = csrf_response.json()["csrf_token"]
+            response = await client.post(
+                "/api/v1/auth/logout",
+                headers={
+                    "Origin": "http://localhost:5173",
+                    "X-CSRF-Token": csrf_token,
+                },
+            )
+            return csrf_token, response, await client.get("/api/v1/auth/me")
+
+    old_csrf_token, response, current_user_response = asyncio.run(send_logout())
+
+    assert response.status_code == 204
+    assert_cookie_deleted(response, name="career_lens_csrf")
+    assert stored.revoked_at is not None
+    assert current_user_response.status_code == 401
+    assert not validate_csrf_token(old_csrf_token, settings=csrf_settings)
 
 
 def test_get_logout_is_not_allowed(logout_context):

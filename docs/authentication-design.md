@@ -192,10 +192,83 @@ clear helper uses the same cookie name, path, and host-only scope so browsers
 remove the correct cookie. The raw token is not put in a JSON response body or
 browser local/session storage.
 
-Cookie authentication still needs CSRF protection before deployment. `SameSite`
-is useful defense in depth, but should not be the only CSRF control for future
-state-changing endpoints. Use a CSRF token/origin-check strategy appropriate to
-the frontend deployment.
+`SameSite` is defense in depth alongside the CSRF checks below. CSRF controls
+do not protect against cross-site scripting; prevent and remediate XSS as a
+separate security concern.
+
+## CSRF protection
+
+`GET /api/v1/auth/csrf` returns a signed token in JSON and sets the matching
+host-only HttpOnly cookie. The token contains a version, issued-at time,
+expiration time, random nonce, and HMAC-SHA256 signature over an unambiguous
+dot-separated ASCII message. The signature key is derived from the configured
+secret and, for signed-in requests, the current session token digest. The
+session digest is never included in the CSRF token. Therefore an anonymous
+token cannot authorize a request with an active login cookie, and a token
+issued for one session cannot authorize a different session.
+
+The browser must send both the cookie and the matching configured header
+(`X-CSRF-Token` by default). The server compares them in constant time, checks
+the signature and lifetime, then checks the request origin against an exact
+trusted-origin list. `Origin: null`, untrusted origins, missing origin and
+missing Referer are rejected. If Origin is absent, a trusted Referer origin is
+accepted. Safe GET/HEAD requests need no CSRF token; CORS middleware handles
+OPTIONS preflight requests.
+
+Registration, login, and logout require CSRF validation before their business
+operations. A successful login sets a new session cookie, which changes the
+expected signature binding; clients must call `/api/v1/auth/csrf` again to get
+a session-bound token. Successful logout clears both auth and CSRF cookies.
+The prior authenticated token will not validate anonymously or for a later
+session. To repeat logout after the first logout, fetch a fresh anonymous token
+from `/api/v1/auth/csrf` and submit it with the newly set CSRF cookie. If logout
+cannot reach the database, it returns 503 and retains both cookies so the
+client can retry; it never claims server-side revocation succeeded.
+
+### CSRF configuration
+
+`backend/.env.example` lists the CSRF and CORS variables. Replace the CSRF
+secret placeholder with an unpadded Base64URL string encoding at least 32
+cryptographically random bytes. The application has no fallback signing key.
+Generate one in PowerShell with:
+
+```powershell
+python -c "import secrets; print(secrets.token_urlsafe(32))"
+```
+
+| Variable | Default | Purpose |
+| --- | --- | --- |
+| `CSRF_SECRET_KEY` | Required | Unpadded Base64URL encoding of at least 32 random bytes |
+| `CSRF_COOKIE_NAME` | `career_lens_csrf` | Host-only HttpOnly CSRF cookie name |
+| `CSRF_HEADER_NAME` | `X-CSRF-Token` | Request header name; align with `VITE_CSRF_HEADER_NAME` if changed |
+| `CSRF_TOKEN_TTL_SECONDS` | `3600` | Signed token lifetime, from 60 to 86,400 seconds |
+| `CSRF_TRUSTED_ORIGINS` | Local frontend and backend origins | Comma-separated exact HTTP(S) origins; wildcards are rejected |
+| `CORS_ALLOWED_ORIGINS` | Local Vite origins | Comma-separated frontend origins allowed to make credentialed requests |
+
+Local defaults include `localhost` and `127.0.0.1` on ports 5173 and 8000.
+Use the same hostname for the frontend API URL and browser page during local
+development; `localhost` and `127.0.0.1` do not share cookies. In production,
+configure exact HTTPS origins in both CSRF and CORS settings. Credentialed CORS
+never uses wildcard origins. Never place `CSRF_SECRET_KEY` in a Vite variable.
+
+### Swagger and React clients
+
+For Swagger testing, start FastAPI from `backend` using
+`python -m uvicorn app.main:app --reload` and visit
+`http://127.0.0.1:8000/docs`. First call `GET /api/v1/auth/csrf`; Swagger's
+browser stores the HttpOnly cookie while the response displays the CSRF token.
+Copy the `csrf_token` value into the `X-CSRF-Token` header field shown for
+`POST /api/v1/auth/register`, `/login`, and `/logout`. The browser supplies the
+cookie automatically. A request from the docs page is trusted by the default
+backend origins. After login, fetch a new token before the next state-changing
+request; after logout, fetch a new anonymous token before repeating logout.
+
+The shared React Axios client sends credentials and has a `setCsrfToken`
+helper that keeps the token in module memory and adds it to state-changing
+requests. A future auth flow should fetch `/api/v1/auth/csrf`, call
+`setCsrfToken(response.data.csrf_token)`, and clear the in-memory value on
+logout. CSRF tokens and authentication tokens must not be stored in
+`localStorage` or `sessionStorage`.
 
 ## Remaining security work
 
@@ -205,12 +278,13 @@ implement and review:
 - Email ownership verification before enabling account-sensitive workflows.
 - Session revocation on password reset and account deactivation.
 - Ownership checks on every user-specific database operation that is added.
-- CSRF defenses for cookie-authenticated state changes.
 - Login and registration rate limiting and monitoring
   that never records credentials, hashes, or tokens.
 - Production HTTPS, secure cookie deployment settings, and secret management.
 
-Registration, login, current-user lookup, and logout are implemented.
-Protected APIs, CSRF defenses, and rate limiting are not. The
-application is not production-ready until these protections are completed.
+Registration, login, current-user lookup, logout, and CSRF protection for
+these browser authentication endpoints are implemented. Protected APIs and
+rate limiting are not. Email ownership verification, deployment-specific
+HTTPS/origin configuration, and a reviewed defense-in-depth CSRF policy are
+still required. The application is not production-ready.
 No database schema or migration was changed.

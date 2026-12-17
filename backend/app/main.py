@@ -1,10 +1,12 @@
 ﻿import os
 from collections.abc import Awaitable, Callable
 from contextlib import asynccontextmanager
+from dotenv import dotenv_values
 
 from fastapi import FastAPI, Request
 from fastapi.exception_handlers import request_validation_exception_handler
 from fastapi.exceptions import RequestValidationError
+from fastapi.openapi.utils import get_openapi
 from fastapi.responses import JSONResponse, Response
 from fastapi.middleware.cors import CORSMiddleware
 from app.api.auth import router as auth_router
@@ -15,6 +17,7 @@ from app.api.jobs import router as jobs_router
 from app.api.matches import router as matches_router
 from app.api.recommendations import router as recommendations_router
 from app.api.resumes import router as resumes_router
+from app.core.config import BACKEND_ENV_FILE
 from app.db.session import dispose_engine
 
 
@@ -46,7 +49,7 @@ async def prevent_auth_response_caching(
 
 def get_cors_allowed_origins() -> list[str]:
     """Return explicit browser origins configured for the frontend."""
-    configured_origins = os.getenv("CORS_ALLOWED_ORIGINS", "")
+    configured_origins = get_local_setting("CORS_ALLOWED_ORIGINS", "")
     if not configured_origins.strip():
         return ["http://localhost:5173", "http://127.0.0.1:5173"]
     origins = [origin.strip().rstrip("/") for origin in configured_origins.split(",") if origin.strip()]
@@ -55,12 +58,31 @@ def get_cors_allowed_origins() -> list[str]:
     return origins
 
 
+def get_local_setting(name: str, default: str) -> str:
+    """Read one non-secret setting from process environment or backend dotenv."""
+    configured = os.getenv(name)
+    if configured is None:
+        configured = dotenv_values(BACKEND_ENV_FILE).get(name)
+    return configured if configured is not None else default
+
+
+def get_cors_allowed_headers() -> list[str]:
+    """Allow the configured CSRF header without allowing wildcard headers."""
+    csrf_header = get_local_setting("CSRF_HEADER_NAME", "X-CSRF-Token").strip()
+    return [
+        "Accept",
+        "Content-Type",
+        "Authorization",
+        csrf_header or "X-CSRF-Token",
+    ]
+
+
 app.add_middleware(
     CORSMiddleware,
     allow_origins=get_cors_allowed_origins(),
-    allow_credentials=False,
-    allow_methods=["GET", "POST", "OPTIONS"],
-    allow_headers=["Accept", "Content-Type", "Authorization"],
+    allow_credentials=True,
+    allow_methods=["GET", "HEAD", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
+    allow_headers=get_cors_allowed_headers(),
 )
 
 app.include_router(resumes_router)
@@ -71,6 +93,42 @@ app.include_router(jobs_router)
 app.include_router(matches_router)
 app.include_router(recommendations_router)
 app.include_router(auth_router)
+
+
+def custom_openapi_schema() -> dict:
+    """Keep Swagger's CSRF header name aligned with backend configuration."""
+    if app.openapi_schema is not None:
+        return app.openapi_schema
+    schema = get_openapi(
+        title=app.title,
+        version=app.version,
+        description=app.description,
+        routes=app.routes,
+    )
+    csrf_header_name = get_local_setting(
+        "CSRF_HEADER_NAME",
+        "X-CSRF-Token",
+    ).strip()
+    if csrf_header_name:
+        for route_path in (
+            "/api/v1/auth/register",
+            "/api/v1/auth/login",
+            "/api/v1/auth/logout",
+        ):
+            for operation in schema.get("paths", {}).get(route_path, {}).values():
+                if not isinstance(operation, dict):
+                    continue
+                for parameter in operation.get("parameters", []):
+                    if (
+                        parameter.get("in") == "header"
+                        and parameter.get("name") == "X-CSRF-Token"
+                    ):
+                        parameter["name"] = csrf_header_name
+    app.openapi_schema = schema
+    return schema
+
+
+app.openapi = custom_openapi_schema
 
 
 @app.exception_handler(RequestValidationError)

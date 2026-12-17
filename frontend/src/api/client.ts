@@ -1,7 +1,15 @@
 import axios from 'axios'
 
-const DEFAULT_API_BASE_URL = 'http://127.0.0.1:8000'
+const DEFAULT_API_BASE_URL = 'http://localhost:8000'
 const DEFAULT_REQUEST_TIMEOUT_MS = 120_000
+const CSRF_HEADER_NAME = import.meta.env.VITE_CSRF_HEADER_NAME?.trim() || 'X-CSRF-Token'
+
+let inMemoryCsrfToken: string | null = null
+
+/** Keep the CSRF token in memory only; never persist it in browser storage. */
+export function setCsrfToken(token: string | null): void {
+  inMemoryCsrfToken = token
+}
 
 function getApiBaseUrl(): string {
   const configuredUrl = import.meta.env.VITE_API_BASE_URL?.trim() || DEFAULT_API_BASE_URL
@@ -34,5 +42,14 @@ function getRequestTimeout(): number {
 export const apiClient = axios.create({
   baseURL: getApiBaseUrl(),
   timeout: getRequestTimeout(),
+  withCredentials: true,
   headers: { Accept: 'application/json' },
+})
+
+apiClient.interceptors.request.use((config) => {
+  const method = config.method?.toLowerCase()
+  if (inMemoryCsrfToken && ['post', 'put', 'patch', 'delete'].includes(method ?? '')) {
+    config.headers.set(CSRF_HEADER_NAME, inMemoryCsrfToken)
+  }
+  return config
 })

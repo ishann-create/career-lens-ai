@@ -6,12 +6,29 @@ from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
 from sqlalchemy.exc import DBAPIError
 from sqlalchemy.orm import Session
 
+from app.core import csrf_config
 from app.core.auth_config import AuthConfigurationError
+from app.core.csrf_config import CsrfConfigurationError
 from app.core.config import DatabaseConfigurationError
 from app.db.session import get_db
-from app.schemas.auth import LoginRequest, RegisteredUserResponse, RegistrationRequest
+from app.schemas.auth import (
+    CsrfTokenResponse,
+    LoginRequest,
+    RegisteredUserResponse,
+    RegistrationRequest,
+)
 from app.models import User
-from app.security.cookies import clear_session_cookie, read_session_cookie, set_session_cookie
+from app.security.cookies import (
+    clear_session_cookie,
+    read_session_cookie,
+    set_session_cookie,
+)
+from app.security.csrf import (
+    clear_csrf_cookie,
+    generate_csrf_token,
+    set_csrf_cookie,
+)
+from app.security.csrf_dependencies import get_csrf_session_token, require_csrf
 from app.security.dependencies import get_current_user, get_logout_db
 from app.services.login_service import (
     InvalidCredentialsError,
@@ -58,8 +75,40 @@ def get_login_db() -> Generator[Session, None, None]:
         ) from None
 
 
+@router.get(
+    "/csrf",
+    response_model=CsrfTokenResponse,
+    status_code=status.HTTP_200_OK,
+    summary="Get a CSRF token",
+    description=(
+        "Issue an anonymous token for registration/login or a token bound to "
+        "the current authenticated session."
+    ),
+    responses={
+        503: {"description": "Authentication state could not be checked."},
+        500: {"description": "CSRF protection could not be initialized."},
+    },
+)
+def get_csrf(
+    response: Response,
+    session_token: str | None = Depends(get_csrf_session_token),
+) -> CsrfTokenResponse:
+    """Issue a signed CSRF token and matching HttpOnly cookie."""
+    try:
+        settings = csrf_config.get_csrf_settings()
+        token = generate_csrf_token(session_token=session_token, settings=settings)
+        set_csrf_cookie(response, token, settings=settings)
+    except (AuthConfigurationError, CsrfConfigurationError):
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail="CSRF protection could not be initialized.",
+        ) from None
+    return CsrfTokenResponse(csrf_token=token)
+
+
 @router.post(
     "/register",
+    dependencies=[Depends(require_csrf)],
     response_model=RegisteredUserResponse,
     status_code=status.HTTP_201_CREATED,
     summary="Register a user account",
@@ -110,6 +159,7 @@ def register(
 
 @router.post(
     "/login",
+    dependencies=[Depends(require_csrf)],
     response_model=RegisteredUserResponse,
     status_code=status.HTTP_200_OK,
     summary="Sign in to a user account",
@@ -194,6 +244,7 @@ def get_me(user: User = Depends(get_current_user)) -> RegisteredUserResponse:
 
 @router.post(
     "/logout",
+    dependencies=[Depends(require_csrf)],
     status_code=status.HTTP_204_NO_CONTENT,
     response_class=Response,
     response_model=None,
@@ -242,4 +293,5 @@ def logout(
 
     response = Response(status_code=status.HTTP_204_NO_CONTENT)
     clear_session_cookie(response)
+    clear_csrf_cookie(response)
     return response

@@ -52,6 +52,17 @@ schema, data-retention approach, ownership rules, and future migration plan.
 The document describes the registered SQLAlchemy models and proposed schema;
 no application tables or migrations have been created in PostgreSQL.
 
+## Authentication and CSRF
+
+The backend includes registration, login, current-user, logout, and signed
+CSRF-token endpoints. Configure the required CSRF signing key and trusted
+origins from `backend/.env.example`; never use the placeholder key. See
+[the authentication security guide](docs/authentication-design.md) for safe
+PowerShell key generation, local host guidance, Swagger steps, and remaining
+production requirements. Cookie authentication is not production-ready until
+HTTPS, rate limiting, account verification, and a reviewed deployment-specific
+CSRF/CORS policy are in place.
+
 ### Development and Deployment
 - Git and GitHub
 - Docker

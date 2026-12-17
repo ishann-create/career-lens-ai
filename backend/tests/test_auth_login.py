@@ -14,6 +14,7 @@ from argon2.low_level import Type
 from sqlalchemy.exc import OperationalError
 
 from app.api import auth as auth_api
+from app.core import csrf_config
 from app.core.auth_config import AuthSettings
 from app.main import app
 from app.models import User, UserSession
@@ -77,10 +78,22 @@ def login_context(monkeypatch):
         app_env="testing",
         session_expire_minutes=30,
     )
+    monkeypatch.setattr(
+        csrf_config,
+        "get_csrf_settings",
+        lambda: csrf_config.CsrfSettings(
+            secret_key=b"L" * 32,
+            cookie_name="career_lens_csrf",
+            header_name="X-CSRF-Token",
+            token_ttl_seconds=3600,
+            trusted_origins=frozenset({"http://localhost:5173"}),
+        ),
+    )
     dummy_hash = _TEST_HASHER.hash("synthetic dummy password")
     monkeypatch.setattr(login_service, "_dummy_hash", dummy_hash)
     monkeypatch.setattr(login_service, "get_auth_settings", lambda: settings)
     monkeypatch.setattr("app.security.cookies.get_auth_settings", lambda: settings)
+    monkeypatch.setattr("app.security.csrf.get_auth_settings", lambda: settings)
     previous = app.dependency_overrides.get(auth_api.get_login_db)
 
     def override_login_db():
@@ -113,7 +126,16 @@ def post_login(payload: dict) -> httpx.Response:
     async def send_request() -> httpx.Response:
         transport = httpx.ASGITransport(app=app)
         async with httpx.AsyncClient(transport=transport, base_url="http://testserver") as client:
-            return await client.post("/api/v1/auth/login", json=payload)
+            csrf_response = await client.get("/api/v1/auth/csrf")
+            assert csrf_response.status_code == 200
+            return await client.post(
+                "/api/v1/auth/login",
+                json=payload,
+                headers={
+                    "Origin": "http://localhost:5173",
+                    "X-CSRF-Token": csrf_response.json()["csrf_token"],
+                },
+            )
 
     return asyncio.run(send_request())
 
