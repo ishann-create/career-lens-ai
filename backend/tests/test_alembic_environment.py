@@ -43,6 +43,26 @@ def test_alembic_config_uses_stable_paths_without_a_database_url():
     assert config.get_main_option("sqlalchemy.url") is None
 
 
+def test_alembic_logging_preserves_existing_application_loggers():
+    environment_path = BACKEND_DIR / "alembic" / "env.py"
+    syntax_tree = ast.parse(environment_path.read_text(encoding="utf-8"))
+    logging_calls = [
+        node
+        for node in ast.walk(syntax_tree)
+        if isinstance(node, ast.Call)
+        and isinstance(node.func, ast.Name)
+        and node.func.id == "fileConfig"
+    ]
+
+    assert len(logging_calls) == 1
+    assert any(
+        keyword.arg == "disable_existing_loggers"
+        and isinstance(keyword.value, ast.Constant)
+        and keyword.value.value is False
+        for keyword in logging_calls[0].keywords
+    )
+
+
 def test_migration_metadata_and_options_keep_scope_to_application_schema():
     from app import models
 

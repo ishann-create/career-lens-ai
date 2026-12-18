@@ -1,4 +1,5 @@
 import axios from 'axios'
+import { getAuthenticationCsrfToken } from './auth'
 import { apiClient, getRateLimitMessage } from './client'
 import type { InterviewDifficulty, InterviewGenerationRequest, InterviewQuestion, InterviewResponse } from '../types/interviews'
 
@@ -119,6 +120,8 @@ function toInterviewError(error: unknown): InterviewApiError {
     )
   }
   const messages: Record<number, string> = {
+    401: 'Your session has ended. Sign in again to continue.',
+    403: 'The security check could not be verified. Retry this action.',
     400: 'The backend could not read this resume. Choose a valid PDF or DOCX file.',
     413: 'The resume is larger than the backend upload limit of 5 MB.',
     415: 'The backend accepts PDF and DOCX files only.',
@@ -143,6 +146,7 @@ export async function generateInterviewQuestions(
   formData.append('include_answers', String(request.include_answers))
 
   try {
+    await getAuthenticationCsrfToken()
     const response = await apiClient.post<unknown>('api/v1/interviews/generate', formData, {
       signal,
       timeout: getInterviewTimeout(),

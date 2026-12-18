@@ -1,4 +1,5 @@
 import axios from 'axios'
+import { getAuthenticationCsrfToken } from './auth'
 import { apiClient, getRateLimitMessage } from './client'
 import { isMatchAnalysisResponse } from './matches'
 import type { AnalysisSubmissionPayload } from '../types/analysis'
@@ -107,6 +108,8 @@ function toRecommendationError(error: unknown): RecommendationApiError {
     )
   }
   const messages: Record<number, string> = {
+    401: 'Your session has ended. Sign in again to continue.',
+    403: 'The security check could not be verified. Retry this action.',
     400: 'The backend could not read this resume. Choose a valid PDF or DOCX file.',
     413: 'The resume is larger than the backend upload limit of 5 MB.',
     415: 'The backend accepts PDF and DOCX files only.',
@@ -145,6 +148,7 @@ export async function generateCareerRecommendations(
   if (payload.job_title?.trim()) formData.append('job_title', payload.job_title.trim())
 
   try {
+    await getAuthenticationCsrfToken()
     const response = await apiClient.post<unknown>('api/v1/recommendations/analyze', formData, {
       signal,
       timeout: getRecommendationsTimeout(),

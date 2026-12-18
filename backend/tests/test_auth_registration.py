@@ -1,6 +1,7 @@
 """Registration API tests using a synthetic in-memory session double."""
 
 import asyncio
+import logging
 from dataclasses import replace
 from datetime import UTC, datetime
 from types import SimpleNamespace
@@ -20,12 +21,19 @@ from app.security.passwords import verify_password
 
 
 EMAIL_CONSTRAINT = "uq_users_email_normalized"
+SENSITIVE_DIAGNOSTIC_MARKERS = (
+    "postgresql://synthetic-user:synthetic-password@synthetic-host/test-db",
+    "synthetic-session-token",
+    "synthetic-raw-sql-parameter",
+)
 SYNTHETIC_PASSWORD = "  Synthetic phrase café 雪 with spaces!  "
 
 
 class FakeDatabaseError(Exception):
     def __init__(self, constraint_name=None):
-        super().__init__("synthetic database detail")
+        super().__init__(
+            "synthetic database detail " + " ".join(SENSITIVE_DIAGNOSTIC_MARKERS)
+        )
         self.sqlstate = "23505"
         self.diag = SimpleNamespace(constraint_name=constraint_name)
 
@@ -73,6 +81,7 @@ class FakeSession:
 @pytest.fixture
 def registration_session(monkeypatch):
     from app.services import registration_service
+    from app.services import registration_diagnostics
 
     session = FakeSession()
     auth_settings = AuthSettings(_env_file=None, app_env="testing")
@@ -91,6 +100,11 @@ def registration_session(monkeypatch):
     monkeypatch.setattr("app.security.cookies.get_auth_settings", lambda: auth_settings)
     monkeypatch.setattr(
         registration_service,
+        "get_auth_settings",
+        lambda: AuthSettings(_env_file=None, app_env="testing"),
+    )
+    monkeypatch.setattr(
+        registration_diagnostics,
         "get_auth_settings",
         lambda: AuthSettings(_env_file=None, app_env="testing"),
     )
@@ -219,9 +233,12 @@ def test_unrelated_integrity_failure_is_not_reported_as_duplicate(registration_s
     assert "synthetic database detail" not in response.text
 
 
-def test_database_unavailable_returns_sanitized_503(registration_session):
+def test_database_unavailable_returns_sanitized_503(registration_session, caplog):
+    caplog.set_level(logging.ERROR, logger="app.services.registration_diagnostics")
     registration_session.lookup_error = OperationalError(
-        "SELECT users", {}, FakeDatabaseError()
+        "SELECT users",
+        {"parameter": SENSITIVE_DIAGNOSTIC_MARKERS[2]},
+        FakeDatabaseError(),
     )
 
     response = post_registration(registration_payload())
@@ -230,18 +247,34 @@ def test_database_unavailable_returns_sanitized_503(registration_session):
     assert response.json()["detail"] == "Registration is temporarily unavailable."
     assert registration_session.rollbacks == 1
     assert "synthetic database detail" not in response.text
+    assert "stage=duplicate_lookup" in caplog.text
+    assert "exception_class=OperationalError" in caplog.text
+    assert "sqlstate=23505" in caplog.text
+    assert "diagnostic_id=" in caplog.text
+    assert SYNTHETIC_PASSWORD not in caplog.text
+    assert "jane.doe@example.com" not in caplog.text
+    assert "synthetic database detail" not in caplog.text
+    assert "SELECT users" not in caplog.text
+    for marker in SENSITIVE_DIAGNOSTIC_MARKERS:
+        assert marker not in caplog.text
+        assert marker not in response.text
 
 
 def test_missing_database_configuration_returns_sanitized_503(
     monkeypatch,
     registration_session,
+    caplog,
 ):
     from app.core.config import DatabaseConfigurationError
 
+    caplog.set_level(logging.ERROR, logger="app.services.registration_diagnostics")
     app.dependency_overrides.pop(auth_api.get_registration_db, None)
 
     def unavailable_database():
-        raise DatabaseConfigurationError("synthetic database configuration detail")
+        raise DatabaseConfigurationError(
+            "synthetic database configuration detail "
+            + " ".join(SENSITIVE_DIAGNOSTIC_MARKERS)
+        )
         yield
 
     monkeypatch.setattr(auth_api, "get_db", unavailable_database)
@@ -250,6 +283,12 @@ def test_missing_database_configuration_returns_sanitized_503(
     assert response.status_code == 503
     assert response.json()["detail"] == "Registration is temporarily unavailable."
     assert "synthetic database configuration detail" not in response.text
+    assert "stage=database_session_dependency" in caplog.text
+    assert "exception_class=DatabaseConfigurationError" in caplog.text
+    assert "synthetic database configuration detail" not in caplog.text
+    for marker in SENSITIVE_DIAGNOSTIC_MARKERS:
+        assert marker not in caplog.text
+        assert marker not in response.text
 
 
 @pytest.mark.parametrize(

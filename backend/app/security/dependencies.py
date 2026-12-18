@@ -32,8 +32,18 @@ def _unauthorized() -> HTTPException:
     )
 
 
-def get_authenticated_db() -> Generator[Session, None, None]:
-    """Yield the standard request session and sanitize database setup errors."""
+def get_authenticated_db(request: Request) -> Generator[Session | None, None, None]:
+    """Open a DB session only when a well-formed session cookie is present."""
+    try:
+        token = read_session_cookie(request)
+    except AuthConfigurationError:
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail="Authentication could not be completed.",
+        ) from None
+    if token is None:
+        yield None
+        return
     try:
         yield from get_db()
     except (DatabaseConfigurationError, SQLAlchemyError):
@@ -110,7 +120,7 @@ def authenticate_session_token(
 
 def get_current_user(
     request: Request,
-    session: Session = Depends(get_authenticated_db),
+    session: Session | None = Depends(get_authenticated_db),
 ) -> User:
     """Read the configured cookie and return its active, authenticated user."""
     try:
@@ -121,7 +131,7 @@ def get_current_user(
             detail="Authentication could not be completed.",
         ) from None
 
-    if token is None:
+    if token is None or session is None:
         raise _unauthorized()
 
     try:

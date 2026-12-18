@@ -55,6 +55,7 @@ from app.services.registration_service import (
     RegistrationInternalError,
     register_user,
 )
+from app.services.registration_diagnostics import log_registration_failure
 
 
 router = APIRouter(prefix="/api/v1/auth", tags=["authentication"])
@@ -64,7 +65,8 @@ def get_registration_db() -> Generator[Session, None, None]:
     """Reuse the standard session dependency and sanitize setup failures."""
     try:
         yield from get_db()
-    except (DatabaseConfigurationError, DBAPIError):
+    except (DatabaseConfigurationError, DBAPIError) as error:
+        log_registration_failure("database_session_dependency", error)
         raise HTTPException(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
             detail="Registration is temporarily unavailable.",

@@ -34,6 +34,7 @@ from app.ai.embedding_service import (
     get_embedding_settings,
 )
 from app.main import app
+from workspace_auth import configure_workspace_client
 
 
 class FakeTokenizer:
@@ -129,7 +130,7 @@ def settings() -> EmbeddingSettings:
 
 
 @pytest.fixture(autouse=True)
-def clear_model_cache_between_tests():
+def clear_model_cache_between_tests(authenticated_workspace):
     clear_embedding_model_cache()
     yield
     clear_embedding_model_cache()
@@ -573,6 +574,7 @@ def post_document(filename: str, content: bytes, content_type: str) -> httpx.Res
             transport=transport,
             base_url="http://testserver",
         ) as client:
+            configure_workspace_client(client)
             return await client.post(
                 "/api/v1/embeddings/analyze",
                 files={"file": (filename, content, content_type)},

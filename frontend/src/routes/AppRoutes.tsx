@@ -10,6 +10,7 @@ import RecommendationsPage from '../pages/RecommendationsPage'
 import RegisterPage from '../pages/RegisterPage'
 import ResultsPage from '../pages/ResultsPage'
 import { WorkspaceLayout } from '../components/layout/WorkspaceLayout'
+import { AuthProvider } from '../context/AuthContext'
 import { AnalysisProvider } from '../context/AnalysisContext'
 
 const pageTitles: Record<string, string> = {
@@ -50,21 +51,25 @@ function SkipToContent() {
 export function AppRoutes() {
   return (
     <BrowserRouter>
-      <SkipToContent />
-      <RouteEffects />
-      <Routes>
-        <Route path="/" element={<LandingPage />} />
-        <Route path="/login" element={<LoginPage />} />
-        <Route path="/register" element={<RegisterPage />} />
-        <Route element={<AnalysisProvider><WorkspaceLayout /></AnalysisProvider>}>
-          <Route path="analyze" element={<AnalyzePage />} />
-          <Route path="results" element={<ResultsPage />} />
-          <Route path="recommendations" element={<RecommendationsPage />} />
-          <Route path="interview" element={<InterviewPage />} />
-        </Route>
-        {import.meta.env.DEV && <Route path="/design-system" element={<DesignSystemPage />} />}
-        <Route path="*" element={<NotFoundPage />} />
-      </Routes>
+      <AnalysisProvider>
+        <AuthProvider>
+          <SkipToContent />
+          <RouteEffects />
+          <Routes>
+            <Route path="/" element={<LandingPage />} />
+            <Route path="/login" element={<LoginPage />} />
+            <Route path="/register" element={<RegisterPage />} />
+            <Route element={<WorkspaceLayout />}>
+              <Route path="analyze" element={<AnalyzePage />} />
+              <Route path="results" element={<ResultsPage />} />
+              <Route path="recommendations" element={<RecommendationsPage />} />
+              <Route path="interview" element={<InterviewPage />} />
+            </Route>
+            {import.meta.env.DEV && <Route path="/design-system" element={<DesignSystemPage />} />}
+            <Route path="*" element={<NotFoundPage />} />
+          </Routes>
+        </AuthProvider>
+      </AnalysisProvider>
     </BrowserRouter>
   )
 }

@@ -3,8 +3,27 @@ import axios from 'axios'
 const DEFAULT_API_BASE_URL = 'http://localhost:8000'
 const DEFAULT_REQUEST_TIMEOUT_MS = 120_000
 const CSRF_HEADER_NAME = import.meta.env.VITE_CSRF_HEADER_NAME?.trim() || 'X-CSRF-Token'
+const LOCAL_LOOPBACK_HOSTS = new Set(['localhost', '127.0.0.1'])
 
 let inMemoryCsrfToken: string | null = null
+let sessionExpiredHandler: (() => void) | null = null
+let csrfRejectedHandler: (() => void) | null = null
+
+/** Register the UI cleanup callback used when a protected API returns 401. */
+export function setSessionExpiredHandler(handler: (() => void) | null): () => void {
+  sessionExpiredHandler = handler
+  return () => {
+    if (sessionExpiredHandler === handler) sessionExpiredHandler = null
+  }
+}
+
+/** Register cleanup for a rejected CSRF token; callers must retry manually. */
+export function setCsrfRejectedHandler(handler: (() => void) | null): () => void {
+  csrfRejectedHandler = handler
+  return () => {
+    if (csrfRejectedHandler === handler) csrfRejectedHandler = null
+  }
+}
 
 /** Keep the CSRF token in memory only; never persist it in browser storage. */
 export function setCsrfToken(token: string | null): void {
@@ -40,6 +59,17 @@ function getApiBaseUrl(): string {
     throw new Error('VITE_API_BASE_URL must be an HTTP or HTTPS URL without credentials, query parameters, or a fragment.')
   }
 
+  // Host-only SameSite=Lax cookies are not sent cross-site on browser XHRs.
+  // Treat the two configured local loopback aliases as one development host
+  // and use the page's alias so CSRF and session cookies stay same-site.
+  if (
+    typeof window !== 'undefined'
+    && LOCAL_LOOPBACK_HOSTS.has(window.location.hostname.toLowerCase())
+    && LOCAL_LOOPBACK_HOSTS.has(parsedUrl.hostname.toLowerCase())
+  ) {
+    parsedUrl.hostname = window.location.hostname
+  }
+
   return parsedUrl.toString().replace(/\/+$/, '')
 }
 
@@ -68,3 +98,27 @@ apiClient.interceptors.request.use((config) => {
   }
   return config
 })
+
+apiClient.interceptors.response.use(
+  (response) => response,
+  (error: unknown) => {
+    if (
+      axios.isAxiosError(error)
+      && error.response?.status === 403
+      && typeof error.response.data === 'object'
+      && error.response.data !== null
+      && 'detail' in error.response.data
+      && error.response.data.detail === 'CSRF validation failed.'
+    ) {
+      csrfRejectedHandler?.()
+    }
+    if (
+      axios.isAxiosError(error)
+      && error.response?.status === 401
+      && /(?:^|\/)api\/v1\/(resumes|matches|jobs|embeddings|interviews|recommendations)(\/|$)/.test(error.config?.url ?? '')
+    ) {
+      sessionExpiredHandler?.()
+    }
+    return Promise.reject(error)
+  },
+)

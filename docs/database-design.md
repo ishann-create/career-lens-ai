@@ -82,8 +82,9 @@ past computation, while a future new analysis creates a new row.
 The proposed design uses the nine requested tables. No additional job or skill
 catalog table is justified by current contracts: job descriptions are supplied
 per analysis and skills come from the existing application dictionary. The
-user and session tables prepare for future authentication but do not imply that
-authentication already exists.
+user and session tables support the implemented cookie-based authentication.
+Workspace APIs now require an active session, while saved analysis ownership
+and persistence remain future work.
 
 ### `users`
 
@@ -131,12 +132,11 @@ Index `(user_id, expires_at)` for session listing/cleanup; an expiry cleanup
 index may be added if measured volume justifies it. The unique token hash index
 supports token lookup and needs no duplicate index.
 
-Security strategy: future authentication should issue high-entropy opaque
-tokens only in `Secure`, `HttpOnly`, appropriately `SameSite` cookies. Store
-only the digest; never store or log the raw token. Validate expiration and
-revocation on each authenticated request and revoke sessions on logout,
-password reset, or account deactivation. If a keyed HMAC is selected instead,
-keep its key outside the database and define a key-rotation strategy.
+Security strategy: login issues high-entropy opaque tokens only in configured
+`HttpOnly`, appropriately `SameSite` cookies (`Secure` is required in
+production). The database stores only the digest. Authenticated requests check
+expiry, revocation, and user activity; logout revokes only the current session.
+Password reset and email verification are not implemented yet.
 
 Ownership/deletion: `user_id` references `users.id ON DELETE CASCADE`. Revoking
 a session sets `revoked_at`; sessions are never revived by clearing it.
@@ -536,16 +536,16 @@ measurements show a need.
   migration/owner role from a runtime role limited to the required DML and
   schema `USAGE` privileges. Store both credentials in a secret manager; do not
   grant extra privileges as part of this design step.
-- Use Argon2id (or another reviewed adaptive password hash) for passwords,
-  rate-limit login/reset flows, verify email ownership, and protect cookie
-  sessions against CSRF as appropriate. These are future authentication
-  requirements, not existing behavior.
+- Argon2id password hashing, login/registration rate limits, cookie sessions,
+  and CSRF checks are implemented. Email verification, password recovery,
+  account deletion, and persistent analysis ownership remain future work.
 
 ## Migration and implementation plan
 
-1. Implement authentication and authorization boundaries first, including
-   password hashing, session cookies, expiry/revocation, ownership-scoped
-   repositories, and account deletion policy.
+1. Authentication and backend workspace authorization now use password
+   hashing, session cookies, expiry/revocation, and a shared current-user
+   dependency. Before saved data is introduced, design ownership-scoped
+   repositories and an account deletion policy.
 2. The nine SQLAlchemy models are registered through `app/models/__init__.py`
    on the existing `Base`. Keep metadata schema-neutral to match the current
    Alembic `search_path` strategy. Add JSONB Pydantic validators and persistence

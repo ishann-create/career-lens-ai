@@ -4,6 +4,7 @@ import asyncio
 from io import BytesIO
 
 import httpx
+import pytest
 from docx import Document
 from docx.enum.section import WD_SECTION
 from pypdf import PdfWriter
@@ -15,8 +16,14 @@ from pypdf.generic import (
 )
 
 from app.main import app
+from workspace_auth import configure_workspace_client
 
 ENDPOINT = "/api/v1/resumes/extract"
+
+
+@pytest.fixture(autouse=True)
+def authenticated_upload_context(authenticated_workspace):
+    """Exercise upload behavior after real synthetic auth and CSRF checks."""
 
 
 def post_upload(filename: str, content: bytes, content_type: str) -> httpx.Response:
@@ -27,6 +34,7 @@ def post_upload(filename: str, content: bytes, content_type: str) -> httpx.Respo
             transport=transport,
             base_url="http://testserver",
         ) as client:
+            configure_workspace_client(client)
             return await client.post(
                 ENDPOINT,
                 files={"file": (filename, content, content_type)},

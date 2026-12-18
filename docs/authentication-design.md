@@ -1,8 +1,8 @@
 # CareerLens AI authentication security foundation
 
 This document describes the reusable authentication security pieces,
-registration, login, current-user lookup, and logout. Protected API endpoints
-are still future work. The existing `users` and
+registration, login, current-user lookup, logout, and authenticated workspace
+API access. The existing `users` and
 `user_sessions` tables are not changed by this work.
 
 ## Configuration
@@ -165,6 +165,18 @@ In Swagger UI, sign in through `POST /api/v1/auth/login`, call
 call `POST /api/v1/auth/logout`. It should return 204; a subsequent `/auth/me`
 call should return 401. Calling logout again is safe and returns 204. The
 HttpOnly token is not visible in Swagger's response body.
+
+## Protected workspace operations
+
+Resume extraction, matching, job analysis, embeddings, recommendations, and
+interview generation now use the shared active-user dependency. State-changing
+workspace endpoints also require the existing signed session-bound CSRF
+cookie/header pair. Authentication is checked before CSRF so missing or
+invalid sessions receive generic 401; invalid CSRF receives 403. The frontend
+fetches a fresh session-bound CSRF token after restoring a session and clears
+user-specific in-memory data when a workspace API returns 401. See
+[api-access-control.md](api-access-control.md) for the full route matrix and
+testing instructions.
 
 ## Database-backed session design
 

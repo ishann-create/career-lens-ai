@@ -12,6 +12,7 @@ from pypdf.generic import ArrayObject, DecodedStreamObject, DictionaryObject, Na
 
 from app.main import app
 from app.services.interview_service import _fallback_response, plan_interview_topics
+from workspace_auth import configure_workspace_client
 
 
 def make_pdf() -> bytes:
@@ -45,6 +46,7 @@ def post_interview(filename: str, content: bytes, extra: dict | None = None):
     async def send():
         transport = httpx.ASGITransport(app=app)
         async with httpx.AsyncClient(transport=transport, base_url="http://testserver") as client:
+            configure_workspace_client(client)
             form = {"job_description": "Required: Python, FastAPI and PostgreSQL. AWS preferred.",
                     "job_title": "Python Backend Developer", **(extra or {})}
             return await client.post("/api/v1/interviews/generate",
@@ -68,7 +70,12 @@ def fake_gaps():
 
 
 @pytest.mark.parametrize("filename,content", [("synthetic.pdf", make_pdf()), ("synthetic.docx", make_docx())])
-def test_endpoint_supports_pdf_and_docx_and_matches_once(monkeypatch, filename, content):
+def test_endpoint_supports_pdf_and_docx_and_matches_once(
+    monkeypatch,
+    authenticated_workspace,
+    filename,
+    content,
+):
     import app.api.interviews as api
     match_calls = []
     gap_calls = []
@@ -95,6 +102,9 @@ def test_endpoint_supports_pdf_and_docx_and_matches_once(monkeypatch, filename, 
 
 
 @pytest.mark.parametrize("fields", [{"difficulty": "expert"}, {"question_count": "0"}, {"question_count": "6"}])
-def test_endpoint_rejects_invalid_difficulty_and_question_count(fields):
+def test_endpoint_rejects_invalid_difficulty_and_question_count(
+    authenticated_workspace,
+    fields,
+):
     response = post_interview("synthetic.pdf", make_pdf(), fields)
     assert response.status_code == 422

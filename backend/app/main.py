@@ -27,11 +27,21 @@ async def lifespan(_app: FastAPI):
     yield
     dispose_engine()
 
+_APP_ENV = (
+    os.getenv("APP_ENV")
+    or dotenv_values(BACKEND_ENV_FILE).get("APP_ENV")
+    or "development"
+).strip().lower()
+_PRODUCTION = _APP_ENV == "production"
+
 app = FastAPI(
     title="CareerLens AI",
     description="AI-powered Resume Analyzer and Job Matcher",
     version="0.1.0",
     lifespan=lifespan,
+    docs_url=None if _PRODUCTION else "/docs",
+    redoc_url=None if _PRODUCTION else "/redoc",
+    openapi_url=None if _PRODUCTION else "/openapi.json",
 )
 
 
@@ -42,7 +52,17 @@ async def prevent_auth_response_caching(
 ) -> Response:
     """Prevent browsers and shared caches from storing auth responses."""
     response = await call_next(request)
-    if request.url.path.startswith("/api/v1/auth/"):
+    private_prefixes = (
+        "/api/v1/auth/",
+        "/api/v1/resumes/",
+        "/api/v1/matches/",
+        "/api/v1/jobs/",
+        "/api/v1/embeddings/",
+        "/api/v1/interviews/",
+        "/api/v1/recommendations/",
+        "/api/v1/database/",
+    )
+    if request.url.path.startswith(private_prefixes):
         response.headers["Cache-Control"] = "no-store"
     return response
 
@@ -111,12 +131,8 @@ def custom_openapi_schema() -> dict:
         "X-CSRF-Token",
     ).strip()
     if csrf_header_name:
-        for route_path in (
-            "/api/v1/auth/register",
-            "/api/v1/auth/login",
-            "/api/v1/auth/logout",
-        ):
-            for operation in schema.get("paths", {}).get(route_path, {}).values():
+        for path_item in schema.get("paths", {}).values():
+            for operation in path_item.values():
                 if not isinstance(operation, dict):
                     continue
                 for parameter in operation.get("parameters", []):
@@ -160,7 +176,12 @@ async def sanitize_job_validation_errors(
             )
         return JSONResponse(status_code=422, content={"detail": safe_errors})
 
-    if request.url.path in {"/api/v1/jobs/analyze", "/api/v1/matches/analyze", "/api/v1/recommendations/analyze", "/api/v1/interviews/generate"}:
+    if request.url.path in {
+        "/api/v1/jobs/analyze",
+        "/api/v1/matches/analyze",
+        "/api/v1/recommendations/analyze",
+        "/api/v1/interviews/generate",
+    }:
         safe_errors = [
             {
                 "loc": item.get("loc", ()),

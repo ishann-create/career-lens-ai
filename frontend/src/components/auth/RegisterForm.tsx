@@ -2,20 +2,26 @@ import { zodResolver } from '@hookform/resolvers/zod'
 import { ArrowRight } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { useForm, useWatch } from 'react-hook-form'
-import { Link } from 'react-router-dom'
+import { Link, useNavigate } from 'react-router-dom'
+import { AuthenticationApiError } from '../../api/auth'
+import { useAuth } from '../../context/useAuth'
 import { registrationSchema } from '../../lib/authValidation'
 import type { RegistrationFormValues } from '../../types/auth'
 import { Button } from '../ui/Button'
+import { Alert } from '../ui/Alert'
 import { Input } from '../ui/Input'
 import { PasswordInput } from './PasswordInput'
 import { PasswordRequirements } from './PasswordRequirements'
 
 export function RegisterForm() {
-  const [validNotice, setValidNotice] = useState(false)
+  const [submitError, setSubmitError] = useState<string | null>(null)
+  const { register: createAccount, operation, error: authError, clearError } = useAuth()
+  const navigate = useNavigate()
   const {
     control,
     register,
     handleSubmit,
+    reset,
     trigger,
     formState: { errors, isSubmitting, touchedFields },
   } = useForm<RegistrationFormValues>({
@@ -33,12 +39,27 @@ export function RegisterForm() {
     }
   }, [password, touchedFields.confirmPassword, trigger])
 
-  function onValidSubmit() {
-    setValidNotice(true)
+  async function onValidSubmit(values: RegistrationFormValues) {
+    setSubmitError(null)
+    clearError()
+    try {
+      await createAccount({
+        full_name: values.fullName,
+        email: values.email,
+        password: values.password,
+      })
+      reset()
+      navigate('/login', { replace: true, state: { registrationComplete: true } })
+    } catch (error: unknown) {
+      setSubmitError(error instanceof AuthenticationApiError
+        ? error.message
+        : 'Account creation could not be completed. Please try again.')
+    }
   }
 
   function clearValidNotice() {
-    setValidNotice(false)
+    setSubmitError(null)
+    clearError()
   }
 
   return (
@@ -96,10 +117,10 @@ export function RegisterForm() {
       />
 
       <div id="register-form-note" aria-live="polite" className="min-h-0">
-        {validNotice && (
-          <p role="status" className="rounded-lg border border-emerald-200 bg-emerald-50 px-3.5 py-3 text-sm leading-5 text-emerald-900">
-            Your details are valid. Account creation is not connected yet.
-          </p>
+        {(submitError ?? authError) && (
+          <Alert variant="error" title="Could not create account">
+            {submitError ?? authError}
+          </Alert>
         )}
         {errors.root?.message && (
           <p role="alert" className="text-sm text-[#dc2626]">{errors.root.message}</p>
@@ -109,12 +130,12 @@ export function RegisterForm() {
       <Button
         type="submit"
         size="large"
-        loading={isSubmitting}
-        disabled={isSubmitting}
-        trailingIcon={!isSubmitting && <ArrowRight aria-hidden="true" className="size-4" />}
+        loading={isSubmitting || operation === 'register'}
+        disabled={isSubmitting || operation !== 'idle'}
+        trailingIcon={operation === 'idle' && !isSubmitting && <ArrowRight aria-hidden="true" className="size-4" />}
         className="min-h-12 w-full rounded-lg bg-[#18181b] text-white hover:bg-[#27272a] focus-visible:outline-[#047857]"
       >
-        Create account
+        {operation === 'register' ? 'Creating account…' : 'Create account'}
       </Button>
 
       <p className="text-center text-sm text-[#52525b]">

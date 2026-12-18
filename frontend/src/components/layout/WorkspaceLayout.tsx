@@ -1,12 +1,29 @@
 import { useEffect, useRef, useState } from 'react'
-import { Outlet } from 'react-router-dom'
+import { Navigate, Outlet, useLocation, useNavigate } from 'react-router-dom'
+import { useAuth } from '../../context/useAuth'
+import { Alert } from '../ui/Alert'
+import { Button } from '../ui/Button'
+import { Spinner } from '../ui/Spinner'
 import { Sidebar } from './Sidebar'
 import { WorkspaceHeader } from './WorkspaceHeader'
 
 export function WorkspaceLayout() {
   const [drawerOpen, setDrawerOpen] = useState(false)
+  const { user, status, operation, error, logout, refreshCurrentUser, clearError } = useAuth()
+  const navigate = useNavigate()
+  const location = useLocation()
   const menuButtonRef = useRef<HTMLButtonElement>(null)
   const drawerRef = useRef<HTMLElement>(null)
+
+  async function handleLogout() {
+    clearError()
+    try {
+      await logout()
+      navigate('/', { replace: true })
+    } catch {
+      // AuthContext keeps the user signed in and exposes safe retry feedback.
+    }
+  }
 
   useEffect(() => {
     if (!drawerOpen) return
@@ -51,9 +68,48 @@ export function WorkspaceLayout() {
     }
   }, [drawerOpen])
 
+  if (status === 'checking') {
+    return (
+      <main className="grid min-h-screen place-items-center bg-background p-6">
+        <div aria-live="polite" className="flex items-center gap-3 text-sm text-secondary">
+          <Spinner size="small" />
+          Checking your session…
+        </div>
+      </main>
+    )
+  }
+
+  if (status === 'unauthenticated') {
+    return <Navigate to="/login" replace state={{ from: location.pathname }} />
+  }
+
+  if (status === 'unavailable' || !user) {
+    return (
+      <main className="mx-auto grid min-h-screen w-full max-w-lg content-center gap-4 bg-background p-6">
+        <Alert variant="warning" title="Account status unavailable">
+          CareerLens AI could not verify your session. Try again when the authentication service is available.
+        </Alert>
+        <Button variant="outline" onClick={() => { void refreshCurrentUser() }}>
+          Retry session check
+        </Button>
+        <Button variant="ghost" onClick={() => navigate('/login', { replace: true })}>
+          Go to sign in
+        </Button>
+      </main>
+    )
+  }
+
   return (
     <div className="flex min-h-screen bg-background">
-      <Sidebar />
+      <Sidebar
+        user={user}
+        authStatus={status}
+        logoutPending={operation === 'logout'}
+        logoutError={error}
+        onLogout={handleLogout}
+        onClearLogoutError={clearError}
+        onRetryAuth={() => { void refreshCurrentUser() }}
+      />
       <div className="flex min-h-screen min-w-0 flex-1 flex-col">
         <WorkspaceHeader onMenuClick={() => setDrawerOpen(true)} menuButtonRef={menuButtonRef} drawerOpen={drawerOpen} />
         <main id="main-content" tabIndex={-1} className="w-full flex-1 px-4 py-8 sm:px-6 sm:py-10 lg:px-8">
@@ -78,7 +134,18 @@ export function WorkspaceLayout() {
             aria-label="Workspace navigation"
             className="relative z-10 h-full w-fit max-w-full shadow-popover"
           >
-            <Sidebar mobile onNavigate={() => setDrawerOpen(false)} onClose={() => setDrawerOpen(false)} />
+            <Sidebar
+              mobile
+              user={user}
+              authStatus={status}
+              logoutPending={operation === 'logout'}
+              logoutError={error}
+              onLogout={handleLogout}
+              onClearLogoutError={clearError}
+              onRetryAuth={() => { void refreshCurrentUser() }}
+              onNavigate={() => setDrawerOpen(false)}
+              onClose={() => setDrawerOpen(false)}
+            />
           </aside>
         </div>
       )}

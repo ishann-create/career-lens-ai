@@ -19,6 +19,12 @@ not distributed or production-ready protection.
 | `POST /api/v1/recommendations/analyze` | 10 resume analyses and 5 recommendation generations per IP / 60 seconds | Shared resume analysis plus local AI recommendation work |
 | `POST /api/v1/interviews/generate` | 10 resume analyses and 5 interview generations per IP / 60 seconds | Shared resume analysis plus question generation |
 
+Authenticated workspace analysis routes also apply an account-scoped bucket
+with the corresponding configured policy limit and window. The account
+identity is the authenticated user's UUID passed through the same HMAC keying
+function; raw user IDs are not stored in limiter keys. IP budgets remain in
+place, so rotating IP addresses does not bypass the account budget.
+
 All limits use the actual ASGI socket peer address. `X-Forwarded-For` and
 `X-Real-IP` are ignored. IP addresses are normalized, and stored identity keys
 are HMAC pseudonyms. Login account keys use the normalized email address as

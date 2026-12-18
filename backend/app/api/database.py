@@ -1,6 +1,6 @@
 """Health check for the configured application PostgreSQL database."""
 
-from fastapi import APIRouter
+from fastapi import APIRouter, Depends
 from fastapi.responses import JSONResponse
 from sqlalchemy import text
 from sqlalchemy.exc import SQLAlchemyError
@@ -8,6 +8,7 @@ from sqlalchemy.exc import SQLAlchemyError
 from app.core.config import DatabaseConfigurationError, get_database_settings
 from app.db.session import get_engine
 from app.schemas.database import DatabaseHealthResponse
+from app.security.dependencies import get_current_user
 
 
 router = APIRouter(prefix="/api/v1/database", tags=["database"])
@@ -16,6 +17,7 @@ UNHEALTHY_RESPONSE = {"status": "unhealthy", "database": "unavailable"}
 
 @router.get(
     "/health",
+    dependencies=[Depends(get_current_user)],
     response_model=DatabaseHealthResponse,
     responses={
         503: {

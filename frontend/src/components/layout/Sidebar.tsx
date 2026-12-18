@@ -1,11 +1,21 @@
-import { ArrowLeft, FilePlus2, Lightbulb, MessageSquareText, ScanSearch, X } from 'lucide-react'
+import { ArrowLeft, FilePlus2, Lightbulb, LogOut, MessageSquareText, ScanSearch, X } from 'lucide-react'
 import { NavLink, Link } from 'react-router-dom'
+import type { AuthenticatedUser, AuthenticationStatus } from '../../types/auth'
+import { Alert } from '../ui/Alert'
+import { Button } from '../ui/Button'
 import { Logo } from './Logo'
 
 interface SidebarProps {
   mobile?: boolean
   onNavigate?: () => void
   onClose?: () => void
+  user: AuthenticatedUser | null
+  authStatus: AuthenticationStatus
+  logoutPending: boolean
+  logoutError: string | null
+  onLogout: () => void | Promise<void>
+  onClearLogoutError: () => void
+  onRetryAuth: () => void
 }
 
 const workspaceLinks = [
@@ -15,7 +25,25 @@ const workspaceLinks = [
   { to: '/interview', label: 'Interview prep', icon: MessageSquareText },
 ]
 
-export function Sidebar({ mobile = false, onNavigate, onClose }: SidebarProps) {
+export function Sidebar({
+  mobile = false,
+  onNavigate,
+  onClose,
+  user,
+  authStatus,
+  logoutPending,
+  logoutError,
+  onLogout,
+  onClearLogoutError,
+  onRetryAuth,
+}: SidebarProps) {
+  const initials = user?.full_name
+    .trim()
+    .split(/\s+/)
+    .slice(0, 2)
+    .map((part) => part.charAt(0).toUpperCase())
+    .join('')
+
   return (
     <aside
       className={mobile
@@ -48,7 +76,56 @@ export function Sidebar({ mobile = false, onNavigate, onClose }: SidebarProps) {
         ))}
       </nav>
 
-      <div className="border-t border-border p-3">
+      <div className="grid gap-3 border-t border-border p-3">
+        {logoutError && (
+          <Alert
+            variant="error"
+            title="Authentication notice"
+            onDismiss={onClearLogoutError}
+            className="text-xs"
+          >
+            {logoutError}
+          </Alert>
+        )}
+        {user ? (
+          <div className="flex min-w-0 items-center gap-2.5 px-2 py-1">
+            <span aria-hidden="true" className="grid size-9 shrink-0 place-items-center rounded-full bg-emerald-50 text-xs font-semibold text-emerald-900">
+              {initials}
+            </span>
+            <span className="min-w-0 truncate text-sm font-medium text-heading" title={user.full_name}>
+              {user.full_name}
+            </span>
+          </div>
+        ) : authStatus === 'checking' ? (
+          <p role="status" className="px-3 py-2 text-xs text-muted">Checking account…</p>
+        ) : authStatus === 'unavailable' ? (
+          <div className="grid gap-1 px-2">
+            <p role="status" className="text-xs text-secondary">Account status unavailable</p>
+            <Button variant="ghost" size="small" onClick={onRetryAuth}>Retry check</Button>
+          </div>
+        ) : (
+          <div className="grid grid-cols-2 gap-2 px-1">
+            <Link to="/login" onClick={onNavigate} className="rounded-control px-2 py-2 text-center text-xs font-medium text-secondary hover:bg-subtle hover:text-heading">
+              Sign in
+            </Link>
+            <Link to="/register" onClick={onNavigate} className="rounded-control bg-primary px-2 py-2 text-center text-xs font-medium text-white hover:bg-primary-hover">
+              Create account
+            </Link>
+          </div>
+        )}
+        {user && (
+          <Button
+            variant="outline"
+            size="medium"
+            className="w-full"
+            disabled={logoutPending}
+            loading={logoutPending}
+            icon={!logoutPending && <LogOut aria-hidden="true" className="size-4" />}
+            onClick={() => { void onLogout() }}
+          >
+            {logoutPending ? 'Signing out…' : 'Sign out'}
+          </Button>
+        )}
         <NavLink
           to="/"
           end

@@ -12,6 +12,7 @@ from pypdf import PdfWriter
 from app.main import app
 from app.services.matching_engine import MatchResult
 from app.schemas.recommendation import RecommendationsResponse
+from workspace_auth import configure_workspace_client
 
 
 def pdf_bytes():
@@ -57,6 +58,7 @@ def response_for(file_tuple):
     async def request():
         transport = httpx.ASGITransport(app=app)
         async with httpx.AsyncClient(transport=transport, base_url="http://testserver") as client:
+            configure_workspace_client(client)
             return await client.post(
                 "/api/v1/recommendations/analyze",
                 files={"file": file_tuple},
@@ -66,7 +68,12 @@ def response_for(file_tuple):
 
 
 @pytest.mark.parametrize("filename,content", [("synthetic.pdf", pdf_bytes()), ("synthetic.docx", docx_bytes())])
-def test_recommendation_endpoint_accepts_pdf_and_docx_without_repeating_match(monkeypatch, filename, content):
+def test_recommendation_endpoint_accepts_pdf_and_docx_without_repeating_match(
+    monkeypatch,
+    authenticated_workspace,
+    filename,
+    content,
+):
     import app.api.recommendations as api
     calls = []
     monkeypatch.setattr(api, "analyze_resume_job_match", lambda *args: calls.append(args) or match_result())
@@ -91,7 +98,7 @@ def test_recommendation_endpoint_accepts_pdf_and_docx_without_repeating_match(mo
     assert len(calls) == 1
 
 
-def test_health_endpoint_returns_safe_model_status(monkeypatch):
+def test_health_endpoint_returns_safe_model_status(monkeypatch, authenticated_workspace):
     import app.api.recommendations as api
     class FakeOllama:
         def health(self):
@@ -100,6 +107,7 @@ def test_health_endpoint_returns_safe_model_status(monkeypatch):
     async def request():
         transport = httpx.ASGITransport(app=app)
         async with httpx.AsyncClient(transport=transport, base_url="http://testserver") as client:
+            configure_workspace_client(client)
             return await client.get("/api/v1/recommendations/health")
     response = asyncio.run(request())
     assert response.status_code == 200

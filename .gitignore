@@ -39,3 +39,4 @@ models_cache/
 # Operating system files
 .DS_Store
 Thumbs.db
+/backend/test_failures.log

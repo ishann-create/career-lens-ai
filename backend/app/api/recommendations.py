@@ -15,7 +15,12 @@ from app.services.recommendation_service import generate_recommendations
 from app.services.resume_parser import ResumeParsingError
 from app.services.resume_processor import ResumeUploadError, process_resume_upload
 from app.services.skill_gap_analyzer import analyze_skill_gaps
-from app.security.rate_limit_dependencies import rate_limit_ip
+from app.security.csrf_dependencies import require_authenticated_csrf
+from app.security.dependencies import get_current_user
+from app.security.rate_limit_dependencies import (
+    rate_limit_authenticated_user,
+    rate_limit_ip,
+)
 
 
 router = APIRouter(prefix="/api/v1/recommendations", tags=["recommendations"])
@@ -35,7 +40,11 @@ def _match_response(result: object, gaps: dict) -> MatchResponse:
     return MatchResponse(**data)
 
 
-@router.get("/health", response_model=OllamaHealthResponse)
+@router.get(
+    "/health",
+    response_model=OllamaHealthResponse,
+    dependencies=[Depends(get_current_user)],
+)
 async def recommendation_health() -> OllamaHealthResponse:
     """Check local Ollama and the configured model without exposing its host."""
     try:
@@ -52,8 +61,11 @@ async def recommendation_health() -> OllamaHealthResponse:
     "/analyze",
     response_model=RecommendationAnalysisResponse,
     dependencies=[
+        Depends(require_authenticated_csrf),
         Depends(rate_limit_ip("resume_ip")),
         Depends(rate_limit_ip("recommendation_ip")),
+        Depends(rate_limit_authenticated_user("resume_ip")),
+        Depends(rate_limit_authenticated_user("recommendation_ip")),
     ],
 )
 async def analyze_with_recommendations(

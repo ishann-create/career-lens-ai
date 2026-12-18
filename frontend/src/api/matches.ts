@@ -1,4 +1,5 @@
 import axios from 'axios'
+import { getAuthenticationCsrfToken } from './auth'
 import { apiClient, getRateLimitMessage } from './client'
 import type { AnalysisSubmissionPayload } from '../types/analysis'
 import type { MatchAnalysisResponse } from '../types/match'
@@ -155,6 +156,8 @@ function getHttpError(error: unknown): MatchApiError {
     )
   }
   const messages: Record<number, string> = {
+    401: 'Your session has ended. Sign in again to continue.',
+    403: 'The security check could not be verified. Retry this action.',
     400: 'The backend could not read this document. Try another valid PDF or DOCX file.',
     413: 'This file is larger than the backend upload limit of 5 MB.',
     415: 'The backend accepts PDF and DOCX files only.',
@@ -180,6 +183,7 @@ export async function analyzeMatch(
   if (title) formData.append('job_title', title)
 
   try {
+    await getAuthenticationCsrfToken()
     const response = await apiClient.post<unknown>('api/v1/matches/analyze', formData, { signal })
     if (!isMatchAnalysisResponse(response.data)) {
       throw new MatchApiError('The analysis service returned an unexpected response. Please try again later.', { retryable: true })

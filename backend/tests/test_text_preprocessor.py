@@ -15,6 +15,12 @@ from pypdf.generic import (
 )
 
 from app.main import app
+from workspace_auth import configure_workspace_client
+
+
+@pytest.fixture(autouse=True)
+def authenticated_upload_context(authenticated_workspace):
+    """Run API tests with real synthetic authentication and CSRF checks."""
 from app.services.text_preprocessor import clean_resume_text
 
 
@@ -100,6 +106,7 @@ def post_resume(filename: str, content: bytes, content_type: str) -> httpx.Respo
             transport=transport,
             base_url="http://testserver",
         ) as client:
+            configure_workspace_client(client)
             return await client.post(
                 "/api/v1/resumes/extract",
                 files={"file": (filename, content, content_type)},

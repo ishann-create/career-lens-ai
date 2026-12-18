@@ -17,6 +17,7 @@ from app.security.passwords import (
     hash_password,
     validate_password_policy,
 )
+from app.services.registration_diagnostics import log_registration_failure
 
 
 EMAIL_UNIQUE_CONSTRAINT = "uq_users_email_normalized"
@@ -51,19 +52,22 @@ def normalize_email_address(email: str) -> str:
     return normalized
 
 
-def _rollback(session: Session) -> None:
+def _rollback(session: Session, *, app_env: str) -> None:
     """Roll back the current unit of work without leaking driver errors."""
     try:
         session.rollback()
-    except DBAPIError:
+    except DBAPIError as error:
+        log_registration_failure("rollback", error, app_env=app_env)
         raise RegistrationDatabaseUnavailable(
             "Registration could not be completed. Please try again."
         ) from None
-    except SQLAlchemyError:
+    except SQLAlchemyError as error:
+        log_registration_failure("rollback", error, app_env=app_env)
         raise RegistrationInternalError(
             "Registration could not be completed."
         ) from None
-    except Exception:
+    except Exception as error:
+        log_registration_failure("rollback", error, app_env=app_env)
         raise RegistrationInternalError(
             "Registration could not be completed."
         ) from None
@@ -104,11 +108,14 @@ def register_user(
     except PasswordPolicyError as error:
         raise RegistrationInputError(str(error)) from None
 
+    stage = "duplicate_lookup"
     try:
         if find_user_by_normalized_email(session, normalized_email) is not None:
             raise DuplicateEmailError("An account with this email already exists.")
 
+        stage = "password_hash"
         password_hash = hash_password(password, settings=configured)
+        stage = "user_insert_and_flush"
         user = add_user(
             session,
             full_name=name,
@@ -121,29 +128,35 @@ def register_user(
             email=user.email_normalized,
             created_at=user.created_at,
         )
+        stage = "commit"
         session.commit()
         return public_user
     except DuplicateEmailError:
-        _rollback(session)
+        _rollback(session, app_env=configured.app_env)
         raise
     except IntegrityError as error:
-        _rollback(session)
+        log_registration_failure(stage, error, app_env=configured.app_env)
+        _rollback(session, app_env=configured.app_env)
         if _is_email_unique_violation(error):
             raise DuplicateEmailError(
                 "An account with this email already exists."
             ) from None
         raise RegistrationInternalError("Registration could not be completed.") from None
-    except DBAPIError:
-        _rollback(session)
+    except DBAPIError as error:
+        log_registration_failure(stage, error, app_env=configured.app_env)
+        _rollback(session, app_env=configured.app_env)
         raise RegistrationDatabaseUnavailable(
             "Registration could not be completed. Please try again."
         ) from None
-    except PasswordSecurityError:
-        _rollback(session)
+    except PasswordSecurityError as error:
+        log_registration_failure(stage, error, app_env=configured.app_env)
+        _rollback(session, app_env=configured.app_env)
         raise RegistrationInternalError("Registration could not be completed.") from None
-    except SQLAlchemyError:
-        _rollback(session)
+    except SQLAlchemyError as error:
+        log_registration_failure(stage, error, app_env=configured.app_env)
+        _rollback(session, app_env=configured.app_env)
         raise RegistrationInternalError("Registration could not be completed.") from None
-    except Exception:
-        _rollback(session)
+    except Exception as error:
+        log_registration_failure(stage, error, app_env=configured.app_env)
+        _rollback(session, app_env=configured.app_env)
         raise RegistrationInternalError("Registration could not be completed.") from None

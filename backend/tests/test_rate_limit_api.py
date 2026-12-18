@@ -8,6 +8,7 @@ import pytest
 
 from app.main import app
 from app.security.rate_limiter import make_rate_limit_key, normalize_client_ip
+from workspace_auth import configure_workspace_client
 
 
 async def _get(path: str, *, headers: dict[str, str] | None = None) -> httpx.Response:
@@ -147,6 +148,7 @@ def test_health_endpoint_remains_available_with_rate_limit_state(
 def test_exhausted_expensive_endpoint_limit_rejects_before_route_handler(
     monkeypatch,
     isolated_rate_limit_store,
+    authenticated_workspace,
     synthetic_rate_limit_settings,
     path,
     scope,
@@ -180,6 +182,7 @@ def test_exhausted_expensive_endpoint_limit_rejects_before_route_handler(
     async def submit():
         transport = httpx.ASGITransport(app=app, client=("192.0.2.1", 12345))
         async with httpx.AsyncClient(transport=transport, base_url="http://testserver") as client:
+            configure_workspace_client(client)
             return await client.post(
                 path,
                 files={"file": ("synthetic.pdf", b"synthetic", "application/pdf")},
@@ -189,3 +192,47 @@ def test_exhausted_expensive_endpoint_limit_rejects_before_route_handler(
     response = asyncio.run(submit())
     assert response.status_code == 429
     assert response.headers["cache-control"] == "no-store"
+
+
+def test_authenticated_account_budget_rejects_before_route_handler(
+    monkeypatch,
+    isolated_rate_limit_store,
+    authenticated_workspace,
+    synthetic_rate_limit_settings,
+):
+    settings = replace(synthetic_rate_limit_settings, resume_ip_max=1)
+    monkeypatch.setattr(
+        "app.security.rate_limit_dependencies.get_rate_limit_settings",
+        lambda: settings,
+    )
+    identity_key = make_rate_limit_key(
+        "resume_ip_user",
+        str(authenticated_workspace.id),
+        settings.hash_key,
+    )
+    assert isolated_rate_limit_store.consume(
+        identity_key,
+        limit=1,
+        window_seconds=60,
+    ).allowed
+
+    async def fail_if_called(*_args, **_kwargs):
+        pytest.fail("The expensive resume route ran after the account limit was exhausted.")
+
+    import app.api.matches as matches_api
+    monkeypatch.setattr(matches_api, "process_resume_upload", fail_if_called)
+
+    async def submit():
+        transport = httpx.ASGITransport(app=app, client=("192.0.2.1", 12345))
+        async with httpx.AsyncClient(transport=transport, base_url="http://testserver") as client:
+            configure_workspace_client(client)
+            return await client.post(
+                "/api/v1/matches/analyze",
+                files={"file": ("synthetic.pdf", b"synthetic", "application/pdf")},
+                data={"job_description": "Synthetic job description long enough for validation."},
+            )
+
+    response = asyncio.run(submit())
+    assert response.status_code == 429
+    assert response.json() == {"detail": "Too many requests. Please try again later."}
+    assert int(response.headers["retry-after"]) > 0

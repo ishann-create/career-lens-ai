@@ -2,18 +2,24 @@ import { zodResolver } from '@hookform/resolvers/zod'
 import { ArrowRight } from 'lucide-react'
 import { useState } from 'react'
 import { useForm } from 'react-hook-form'
-import { Link } from 'react-router-dom'
+import { Link, useNavigate } from 'react-router-dom'
+import { AuthenticationApiError } from '../../api/auth'
+import { useAuth } from '../../context/useAuth'
 import { loginSchema } from '../../lib/authValidation'
 import type { LoginFormValues } from '../../types/auth'
 import { Button } from '../ui/Button'
+import { Alert } from '../ui/Alert'
 import { Input } from '../ui/Input'
 import { PasswordInput } from './PasswordInput'
 
 export function LoginForm() {
-  const [validNotice, setValidNotice] = useState(false)
+  const [submitError, setSubmitError] = useState<string | null>(null)
+  const { login, operation, error: authError, clearError } = useAuth()
+  const navigate = useNavigate()
   const {
     register,
     handleSubmit,
+    reset,
     formState: { errors, isSubmitting },
   } = useForm<LoginFormValues>({
     resolver: zodResolver(loginSchema),
@@ -23,8 +29,23 @@ export function LoginForm() {
     defaultValues: { email: '', password: '' },
   })
 
-  function onValidSubmit() {
-    setValidNotice(true)
+  async function onValidSubmit(values: LoginFormValues) {
+    setSubmitError(null)
+    clearError()
+    try {
+      await login({ email: values.email, password: values.password })
+      reset()
+      navigate('/analyze', { replace: true })
+    } catch (error: unknown) {
+      setSubmitError(error instanceof AuthenticationApiError
+        ? error.message
+        : 'Sign-in could not be completed. Please try again.')
+    }
+  }
+
+  function clearSubmitFeedback() {
+    setSubmitError(null)
+    clearError()
   }
 
   return (
@@ -35,7 +56,7 @@ export function LoginForm() {
       aria-describedby="login-form-note"
     >
       <Input
-        {...register('email', { onChange: () => setValidNotice(false) })}
+        {...register('email', { onChange: clearSubmitFeedback })}
         label="Email address"
         type="email"
         placeholder="you@example.com"
@@ -49,7 +70,7 @@ export function LoginForm() {
       />
 
       <PasswordInput
-        {...register('password', { onChange: () => setValidNotice(false) })}
+        {...register('password', { onChange: clearSubmitFeedback })}
         label="Password"
         autoComplete="current-password"
         required
@@ -57,25 +78,23 @@ export function LoginForm() {
       />
 
       <div id="login-form-note" aria-live="polite" className="min-h-0">
-        {validNotice && (
-          <p role="status" className="rounded-lg border border-emerald-200 bg-emerald-50 px-3.5 py-3 text-sm leading-5 text-emerald-900">
-            Your details are valid. Authentication connection is pending.
-          </p>
+        {(submitError ?? authError) && (
+          <Alert variant="error" title="Could not sign in">
+            {submitError ?? authError}
+          </Alert>
         )}
-        {errors.root?.message && (
-          <p role="alert" className="text-sm text-[#dc2626]">{errors.root.message}</p>
-        )}
+        {errors.root?.message && <p role="alert" className="text-sm text-[#dc2626]">{errors.root.message}</p>}
       </div>
 
       <Button
         type="submit"
         size="large"
-        loading={isSubmitting}
-        disabled={isSubmitting}
-        trailingIcon={!isSubmitting && <ArrowRight aria-hidden="true" className="size-4" />}
+        loading={isSubmitting || operation === 'login'}
+        disabled={isSubmitting || operation !== 'idle'}
+        trailingIcon={operation === 'idle' && !isSubmitting && <ArrowRight aria-hidden="true" className="size-4" />}
         className="min-h-12 w-full rounded-lg bg-[#18181b] text-white hover:bg-[#27272a] focus-visible:outline-[#047857]"
       >
-        Sign in
+        {operation === 'login' ? 'Signing in…' : 'Sign in'}
       </Button>
 
       <p className="text-center text-sm text-[#52525b]">

@@ -10,6 +10,8 @@ from app.core.rate_limit_config import (
     RateLimitSettings,
     get_rate_limit_settings,
 )
+from app.models import User
+from app.security.dependencies import get_current_user
 from app.security.rate_limiter import (
     InMemoryRateLimiter,
     RateLimitStore,
@@ -83,6 +85,34 @@ def rate_limit_ip(policy_name: str) -> Callable[..., None]:
         )
 
     enforce.__name__ = f"enforce_{policy_name}_rate_limit"
+    return enforce
+
+
+def rate_limit_authenticated_user(policy_name: str) -> Callable[..., None]:
+    """Apply an account-scoped budget using the matching existing policy."""
+    def enforce(
+        user: User = Depends(get_current_user),
+        limiter: RateLimitStore = Depends(get_rate_limiter),
+    ) -> None:
+        try:
+            settings = get_rate_limit_settings()
+        except RateLimitConfigurationError:
+            raise HTTPException(
+                status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+                detail="Request protection could not be initialized.",
+            ) from None
+        limit = getattr(settings, f"{policy_name}_max")
+        window_seconds = getattr(settings, f"{policy_name}_window")
+        _limit_identity(
+            limiter,
+            scope=f"{policy_name}_user",
+            identity=str(user.id),
+            limit=limit,
+            window_seconds=window_seconds,
+            settings=settings,
+        )
+
+    enforce.__name__ = f"enforce_{policy_name}_user_rate_limit"
     return enforce
 
 

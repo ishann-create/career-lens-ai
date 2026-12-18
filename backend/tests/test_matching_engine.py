@@ -1,13 +1,18 @@
 ﻿"""Focused tests for skill matching and API privacy boundaries."""
 from types import SimpleNamespace
 from unittest.mock import patch
+import pytest
 from test_resume_parser import make_pdf
 from fastapi.testclient import TestClient
 from app.main import app
 from app.services.matching_engine import analyze_resume_job_match
 from app.services.resume_processor import ProcessedResume
+from workspace_auth import configure_workspace_client
 
-client = TestClient(app)
+
+@pytest.fixture(autouse=True)
+def authenticated_matching_context(authenticated_workspace):
+    """Give matching API coverage a real synthetic auth/CSRF context."""
 
 def fake_job(description, title=None):
     return SimpleNamespace(job_title=title or "Python Developer", required_skills=["Python", "PostgreSQL"],
@@ -26,8 +31,10 @@ def test_set_matching_covers_missing_and_additional_skills():
     assert result.score_status == "partial"
 
 def test_api_accepts_multipart_and_does_not_return_resume_text():
-    response=client.post("/api/v1/matches/analyze", files={"file":("resume.pdf",make_pdf("Python PostgreSQL Docker"),"application/pdf")},
-        data={"job_description":"Required skills: Python, PostgreSQL. Preferred: Docker."})
+    with TestClient(app) as client:
+        configure_workspace_client(client)
+        response=client.post("/api/v1/matches/analyze", files={"file":("resume.pdf",make_pdf("Python PostgreSQL Docker"),"application/pdf")},
+            data={"job_description":"Required skills: Python, PostgreSQL. Preferred: Docker."})
     assert response.status_code == 200
     payload=response.json()
     assert payload["filename"] == "resume.pdf"

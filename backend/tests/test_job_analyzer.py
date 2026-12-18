@@ -19,6 +19,7 @@ from app.services.job_analyzer import (
     extract_experience_requirement,
 )
 from app.services.skill_extractor import SKILL_CATEGORIES, find_skill_mentions
+from workspace_auth import configure_workspace_client
 
 
 VALID_DESCRIPTION = """Python Backend Developer
@@ -50,7 +51,7 @@ def fake_embedding(text: str, *, settings: EmbeddingSettings) -> DocumentEmbeddi
 
 
 @pytest.fixture(autouse=True)
-def mocked_embedding_service(monkeypatch):
+def mocked_embedding_service(monkeypatch, authenticated_workspace):
     """Keep standard tests offline and avoid unnecessary model inference."""
     monkeypatch.setattr(job_analyzer, "get_embedding_settings", EmbeddingSettings)
     monkeypatch.setattr(job_analyzer, "generate_document_embedding", fake_embedding)
@@ -64,7 +65,11 @@ def post_job(payload: dict[str, object]) -> httpx.Response:
             transport=transport,
             base_url="http://testserver",
         ) as client:
-            return await client.post("/api/v1/jobs/analyze", json=payload)
+            configure_workspace_client(client)
+            return await client.post(
+                "/api/v1/jobs/analyze",
+                json=payload,
+            )
 
     return asyncio.run(send_request())
 

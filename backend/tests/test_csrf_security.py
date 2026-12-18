@@ -413,6 +413,11 @@ def test_swagger_header_and_cors_preflight_are_supported(monkeypatch):
         item.get("in") == "header" and item.get("name") == "X-CSRF-Token"
         for item in parameters
     )
+    workspace_parameters = schema["paths"]["/api/v1/resumes/extract"]["post"].get("parameters", [])
+    assert any(
+        item.get("in") == "header" and item.get("name") == "X-CSRF-Token"
+        for item in workspace_parameters
+    )
 
     async def send_preflight():
         transport = httpx.ASGITransport(app=app)

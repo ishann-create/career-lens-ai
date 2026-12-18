@@ -13,7 +13,8 @@ from app.services.matching_engine import analyze_resume_job_match
 from app.services.resume_parser import ResumeParsingError
 from app.services.resume_processor import ResumeUploadError, process_resume_upload
 from app.services.skill_gap_analyzer import analyze_skill_gaps
-from app.security.rate_limit_dependencies import rate_limit_ip
+from app.security.csrf_dependencies import require_authenticated_csrf
+from app.security.rate_limit_dependencies import rate_limit_authenticated_user, rate_limit_ip
 
 
 router = APIRouter(prefix="/api/v1/interviews", tags=["interviews"])
@@ -23,8 +24,11 @@ router = APIRouter(prefix="/api/v1/interviews", tags=["interviews"])
     "/generate",
     response_model=InterviewResponse,
     dependencies=[
+        Depends(require_authenticated_csrf),
         Depends(rate_limit_ip("resume_ip")),
         Depends(rate_limit_ip("interview_ip")),
+        Depends(rate_limit_authenticated_user("resume_ip")),
+        Depends(rate_limit_authenticated_user("interview_ip")),
     ],
 )
 async def generate_interview(

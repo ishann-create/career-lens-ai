@@ -12,9 +12,10 @@ from app.core.auth_config import AuthConfigurationError
 from app.core.config import DatabaseConfigurationError
 from app.core.csrf_config import CsrfConfigurationError, CsrfSettings
 from app.db.session import get_db
+from app.models import User
 from app.security.cookies import read_session_cookie
 from app.security.csrf import is_trusted_request_origin, validate_csrf_token
-from app.security.dependencies import authenticate_session_token
+from app.security.dependencies import authenticate_session_token, get_current_user
 
 
 _CSRF_REJECTED = "CSRF validation failed."
@@ -126,3 +127,11 @@ def require_csrf(
         settings=settings,
     ):
         raise _csrf_forbidden()
+
+
+def require_authenticated_csrf(
+    user: User = Depends(get_current_user),
+    _csrf_validated: None = Depends(require_csrf),
+) -> User:
+    """Require an active session before validating its session-bound CSRF token."""
+    return user

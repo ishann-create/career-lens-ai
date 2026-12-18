@@ -2,7 +2,7 @@
 
 from typing import Annotated, Literal
 
-from fastapi import APIRouter, File, HTTPException, UploadFile, status
+from fastapi import APIRouter, Depends, File, HTTPException, UploadFile, status
 from pydantic import BaseModel
 from starlette.concurrency import run_in_threadpool
 
@@ -16,6 +16,11 @@ from app.ai.embedding_service import (
 )
 from app.services.resume_parser import ResumeParsingError
 from app.services.resume_processor import ResumeUploadError, process_resume_upload
+from app.security.csrf_dependencies import require_authenticated_csrf
+from app.security.rate_limit_dependencies import (
+    rate_limit_authenticated_user,
+    rate_limit_ip,
+)
 
 
 router = APIRouter(prefix="/api/v1/embeddings", tags=["embeddings"])
@@ -35,7 +40,15 @@ class EmbeddingAnalysisResponse(BaseModel):
     status: Literal["success"]
 
 
-@router.post("/analyze", response_model=EmbeddingAnalysisResponse)
+@router.post(
+    "/analyze",
+    response_model=EmbeddingAnalysisResponse,
+    dependencies=[
+        Depends(require_authenticated_csrf),
+        Depends(rate_limit_ip("resume_ip")),
+        Depends(rate_limit_authenticated_user("resume_ip")),
+    ],
+)
 async def analyze_resume_embedding(
     file: Annotated[
         UploadFile,

@@ -8,7 +8,11 @@ from pydantic import BaseModel
 from app.services.resume_parser import ResumeParsingError
 from app.services.resume_processor import ResumeUploadError, process_resume_upload
 from app.services.skill_extractor import extract_skills
-from app.security.rate_limit_dependencies import rate_limit_ip
+from app.security.csrf_dependencies import require_authenticated_csrf
+from app.security.rate_limit_dependencies import (
+    rate_limit_authenticated_user,
+    rate_limit_ip,
+)
 
 router = APIRouter(prefix="/api/v1/resumes", tags=["resumes"])
 
@@ -32,7 +36,11 @@ class ResumeExtractionResponse(BaseModel):
 @router.post(
     "/extract",
     response_model=ResumeExtractionResponse,
-    dependencies=[Depends(rate_limit_ip("resume_ip"))],
+    dependencies=[
+        Depends(require_authenticated_csrf),
+        Depends(rate_limit_ip("resume_ip")),
+        Depends(rate_limit_authenticated_user("resume_ip")),
+    ],
 )
 async def extract_resume(
     file: Annotated[
