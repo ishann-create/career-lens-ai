@@ -10,6 +10,7 @@ from fastapi.openapi.utils import get_openapi
 from fastapi.responses import JSONResponse, Response
 from fastapi.middleware.cors import CORSMiddleware
 from app.api.auth import router as auth_router
+from app.api.analyses import router as analyses_router
 from app.api.embeddings import router as embeddings_router
 from app.api.database import router as database_router
 from app.api.interviews import router as interviews_router
@@ -54,6 +55,7 @@ async def prevent_auth_response_caching(
     response = await call_next(request)
     private_prefixes = (
         "/api/v1/auth/",
+        "/api/v1/analyses",
         "/api/v1/resumes/",
         "/api/v1/matches/",
         "/api/v1/jobs/",
@@ -113,6 +115,7 @@ app.include_router(interviews_router)
 app.include_router(jobs_router)
 app.include_router(matches_router)
 app.include_router(recommendations_router)
+app.include_router(analyses_router)
 app.include_router(auth_router)
 
 

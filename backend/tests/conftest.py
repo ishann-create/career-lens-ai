@@ -102,14 +102,25 @@ def authenticated_workspace(monkeypatch, synthetic_rate_limit_settings):
     session_record.user = user
 
     class WorkspaceSession:
+        def __init__(self):
+            self.scalar_calls = 0
+            self.rollback_calls = 0
+
         def scalar(self, statement):
+            self.scalar_calls += 1
             digest = next(
                 value for value in statement.compile().params.values()
                 if isinstance(value, bytes)
             )
             return session_record if digest == session_record.token_hash else None
 
+        def rollback(self):
+            self.rollback_calls += 1
+
     session = WorkspaceSession()
+    # The test fixture keeps the authenticated ORM user as its public value;
+    # expose its test double for focused assertions about database behavior.
+    user._test_workspace_session = session
     csrf_token = generate_csrf_token(session_token=token, settings=csrf_settings)
     credentials_token = set_workspace_credentials({
         "cookies": {
@@ -160,3 +171,132 @@ def isolated_rate_limit_store():
             app.dependency_overrides.pop(get_rate_limiter, None)
         else:
             app.dependency_overrides[get_rate_limiter] = previous
+
+
+@pytest.fixture
+def sample_analysis_data():
+    """Build validated, synthetic analysis input for repository tests."""
+    from app.repositories.analysis_types import (
+        AnalysisCreateData,
+        AnalysisMetadata,
+        AnalysisScoreDetails,
+        AnalysisSkillSnapshot,
+    )
+    return AnalysisCreateData.model_validate(
+        {
+            "target_job_title": "Synthetic Engineer Role",
+            "overall_score": 82.5,
+            "score_status": "partial",
+            "required_skill_coverage": 80.0,
+            "preferred_skill_coverage": None,
+            "semantic_similarity": None,
+            "semantic_component": None,
+            "scoring_version": "v1",
+            "snapshot_version": 1,
+            "skill_snapshot": AnalysisSkillSnapshot.model_validate(
+                {
+                    "candidate_skills": ["Python"],
+                    "required_skills": ["Python", "PostgreSQL"],
+                    "preferred_skills": [],
+                    "unclassified_skills": [],
+                    "matched_required_skills": ["Python"],
+                    "missing_required_skills": ["PostgreSQL"],
+                    "matched_preferred_skills": [],
+                    "missing_preferred_skills": [],
+                    "matched_unclassified_skills": [],
+                    "missing_unclassified_skills": [],
+                    "additional_candidate_skills": [],
+                    "total_matched_unique_skills": 1,
+                    "skill_gap_analysis": {
+                        "summary": {
+                            "total_required_skills": 2,
+                            "matched_required_count": 1,
+                            "missing_required_count": 1,
+                            "total_preferred_skills": 0,
+                            "matched_preferred_count": 0,
+                            "missing_preferred_count": 0,
+                            "unclassified_gap_count": 0,
+                            "total_unique_missing_skills": 1,
+                            "relevant_strengths_count": 1,
+                            "additional_skills_count": 0,
+                        },
+                        "high_priority": [],
+                        "medium_priority": [],
+                        "review_priority": [],
+                        "relevant_strengths": ["Python"],
+                        "additional_skills": [],
+                        "category_analysis": {},
+                        "suggested_learning_order": ["PostgreSQL"],
+                        "limitations": [],
+                    },
+                }
+            ),
+            "score_details": AnalysisScoreDetails(
+                effective_weights={"required": 0.7, "preferred": 0.3},
+                weighted_contributions={"required": 56.0},
+            ),
+            "analysis_metadata": AnalysisMetadata(
+                experience={
+                    "required_min_years": None,
+                    "required_max_years": None,
+                    "evaluated": False,
+                },
+                embedding={
+                    "model_name": "synthetic-model",
+                    "dimension": None,
+                    "resume_chunks": None,
+                    "job_chunks": None,
+                    "available": False,
+                },
+                warnings=["Synthetic warning."],
+                disclaimer="Synthetic estimated alignment.",
+            ),
+        }
+    )
+
+
+@pytest.fixture
+def synthetic_match_report(sample_analysis_data):
+    """Return synthetic MatchResponse data for persistence tests."""
+    from app.schemas.match import EmbeddingMetadata, ExperienceMatch, MatchResponse
+
+    data = sample_analysis_data
+    skills = data.skill_snapshot
+    return MatchResponse(
+        filename="Synthetic Candidate Name.pdf",
+        job_title=data.target_job_title,
+        overall_score=data.overall_score,
+        score_status=data.score_status,
+        scoring_version=data.scoring_version,
+        candidate_skills=skills.candidate_skills,
+        required_skills=skills.required_skills,
+        preferred_skills=skills.preferred_skills,
+        unclassified_skills=skills.unclassified_skills,
+        matched_required_skills=skills.matched_required_skills,
+        missing_required_skills=skills.missing_required_skills,
+        matched_preferred_skills=skills.matched_preferred_skills,
+        missing_preferred_skills=skills.missing_preferred_skills,
+        matched_unclassified_skills=skills.matched_unclassified_skills,
+        missing_unclassified_skills=skills.missing_unclassified_skills,
+        additional_candidate_skills=skills.additional_candidate_skills,
+        total_matched_unique_skills=skills.total_matched_unique_skills,
+        required_skill_coverage=data.required_skill_coverage,
+        preferred_skill_coverage=data.preferred_skill_coverage,
+        semantic_similarity=data.semantic_similarity,
+        semantic_component=data.semantic_component,
+        effective_weights=data.score_details.effective_weights,
+        weighted_contributions=data.score_details.weighted_contributions,
+        experience=ExperienceMatch(
+            required_min_years=None, required_max_years=None, evaluated=False
+        ),
+        embedding=EmbeddingMetadata(
+            model_name="synthetic-model",
+            dimension=None,
+            resume_chunks=None,
+            job_chunks=None,
+            available=False,
+        ),
+        warnings=list(data.analysis_metadata.warnings),
+        disclaimer=data.analysis_metadata.disclaimer,
+        skill_gap_analysis=skills.skill_gap_analysis,
+    )

@@ -1,4 +1,7 @@
 ﻿"""Public response model for resume-job matching."""
+from datetime import datetime
+from uuid import UUID
+
 from pydantic import BaseModel
 from app.schemas.skill_gap import SkillGapAnalysis
 
@@ -13,6 +16,13 @@ class EmbeddingMetadata(BaseModel):
     resume_chunks: int | None
     job_chunks: int | None
     available: bool
+
+
+class SavedAnalysisMetadata(BaseModel):
+    """Identifiers returned only when an analysis was explicitly saved."""
+
+    id: UUID
+    created_at: datetime
 
 class MatchResponse(BaseModel):
     filename: str
@@ -43,4 +53,10 @@ class MatchResponse(BaseModel):
     warnings: list[str]
     disclaimer: str
     skill_gap_analysis: SkillGapAnalysis
+
+
+class MatchAnalysisResponse(MatchResponse):
+    """Match response with optional persistence metadata for the analyze API."""
+
+    saved_analysis: SavedAnalysisMetadata | None = None
 

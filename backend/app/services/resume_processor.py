@@ -41,6 +41,8 @@ class ProcessedResume:
     page_count: int | None
     extracted_text: str
     cleaned_text: str
+    file_type: str | None = None
+    file_size_bytes: int | None = None
 
 
 async def process_resume_upload(file: UploadedResume) -> ProcessedResume:
@@ -77,6 +79,8 @@ async def process_resume_upload(file: UploadedResume) -> ProcessedResume:
             page_count=page_count,
             extracted_text=extracted_text,
             cleaned_text=clean_resume_text(extracted_text),
+            file_type=extension,
+            file_size_bytes=len(document_bytes),
         )
     except ResumeParsingError:
         raise

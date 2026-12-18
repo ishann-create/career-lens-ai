@@ -27,7 +27,9 @@ from app.models import metadata as target_metadata
 config = context.config
 
 if config.config_file_name is not None:
-    fileConfig(config.config_file_name)
+    # Alembic configures its own handlers, but must not disable application
+    # loggers that may already exist in the process (for example pytest logs).
+    fileConfig(config.config_file_name, disable_existing_loggers=False)
 
 # Models imported by app.models register themselves on this shared metadata.
 

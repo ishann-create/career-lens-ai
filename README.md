@@ -49,8 +49,12 @@ personalized career improvement recommendations.
 
 See [the database design](docs/database-design.md) for the proposed relational
 schema, data-retention approach, ownership rules, and future migration plan.
-The document describes the registered SQLAlchemy models and proposed schema;
-no application tables or migrations have been created in PostgreSQL.
+The repository contains the registered SQLAlchemy models and the initial
+Alembic revision (`cb4b029e4cdd`); whether that revision is applied depends on
+the target database and is not inferred from the migration file.
+See the [persistent analysis history architecture](docs/analysis-history-design.md)
+for the current-state audit, opt-in save workflow, API contracts, ownership
+rules, and incremental implementation roadmap.
 
 ## Authentication and CSRF
 

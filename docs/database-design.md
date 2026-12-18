@@ -3,9 +3,10 @@
 ## Purpose and current state
 
 This document records the relational data model for CareerLens AI. The nine
-SQLAlchemy model classes now exist and are registered in shared metadata, but
-the application still has no user authentication or analysis persistence. No
-database tables have been created and no Alembic revision has been added.
+SQLAlchemy model classes exist and are registered in shared metadata. Cookie
+authentication, optional saved-analysis persistence, history listing/detail,
+and owner-scoped deletion are implemented. The initial Alembic revision exists, but whether it is applied
+depends on the target database; this document does not connect to PostgreSQL.
 
 The application database is `career_lens`, inside the existing PostgreSQL
 database. The existing `app.db.base.Base` defines consistent constraint
@@ -74,8 +75,9 @@ past computation, while a future new analysis creates a new row.
   unqualified model metadata matches it. The version table remains explicitly
   qualified as `career_lens.alembic_version`.
 - Use `ON DELETE CASCADE` along the user's data ownership tree so account,
-  resume, or analysis deletion removes dependent data. No delete operation is
-  performed by this design document.
+  resume, or analysis deletion removes dependent data. The analysis API deletes
+  one owner-scoped Analysis and relies on these database cascades for its
+  dependent rows; it deliberately retains Resume metadata.
 
 ## Relational model
 
@@ -83,8 +85,9 @@ The proposed design uses the nine requested tables. No additional job or skill
 catalog table is justified by current contracts: job descriptions are supplied
 per analysis and skills come from the existing application dictionary. The
 user and session tables support the implemented cookie-based authentication.
-Workspace APIs now require an active session, while saved analysis ownership
-and persistence remain future work.
+Workspace APIs require an active session. The match endpoint can optionally
+persist a validated analysis snapshot; analysis history listing, detail, and
+owner-scoped deletion use the active session identity.
 
 ### `users`
 
@@ -503,9 +506,8 @@ measurements show a need.
 
 ## Privacy, authorization, and retention
 
-- Authentication does not currently exist. Do not persist or expose
-  user-specific records until authentication and ownership checks are added to
-  every route.
+- Do not persist or expose user-specific records until authentication and
+  ownership checks are added to every route that accesses them.
 - Every query for a resume, analysis, recommendation, interview session,
   question, answer, or skill review must scope through the authenticated
   `user_id`. Child IDs are not authorization tokens. Apply checks before
@@ -515,7 +517,11 @@ measurements show a need.
   content, interview answers/progress, and skill-review state. Resume deletion
   cascades to its analyses and descendants. Analysis deletion cascades to its
   recommendation attempts, interview sessions/questions/answers, and skill
-  reviews. Delete related database rows in one transaction.
+  reviews. Delete related database rows in one transaction. The analysis
+  deletion API intentionally retains Resume metadata, including orphaned
+  metadata; deleting a Resume here could also erase other analyses that share
+  it. A future orphan-cleanup policy would need a separate concurrency-safe
+  operation.
 - Do not retain original PDF/DOCX files or raw extracted resume text by
   default. If regeneration from the original documents becomes a requirement,
   ask for explicit opt-in, store files in private encrypted object storage
@@ -537,15 +543,17 @@ measurements show a need.
   schema `USAGE` privileges. Store both credentials in a secret manager; do not
   grant extra privileges as part of this design step.
 - Argon2id password hashing, login/registration rate limits, cookie sessions,
-  and CSRF checks are implemented. Email verification, password recovery,
-  account deletion, and persistent analysis ownership remain future work.
+  CSRF checks, and owner-scoped optional analysis persistence are implemented.
+  Email verification, password recovery, account deletion, history APIs, and
+  recommendation/interview persistence remain future work.
 
 ## Migration and implementation plan
 
-1. Authentication and backend workspace authorization now use password
-   hashing, session cookies, expiry/revocation, and a shared current-user
-   dependency. Before saved data is introduced, design ownership-scoped
-   repositories and an account deletion policy.
+1. Authentication and backend workspace authorization use password hashing,
+   session cookies, expiry/revocation, and a shared current-user dependency.
+   Resume/analysis repositories and optional match persistence are implemented;
+   saved recommendation workflows and an account deletion policy remain future
+   work.
 2. The nine SQLAlchemy models are registered through `app/models/__init__.py`
    on the existing `Base`. Keep metadata schema-neutral to match the current
    Alembic `search_path` strategy. Add JSONB Pydantic validators and persistence

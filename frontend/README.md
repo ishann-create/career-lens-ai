@@ -1,5 +1,28 @@
 # React + TypeScript + Vite
 
+## CareerLens AI browser authentication
+
+The login and registration forms use the FastAPI authentication routes. The
+backend holds the session in an HttpOnly cookie. The frontend keeps the CSRF
+token in JavaScript memory only; it does not store credentials, user records,
+or session tokens in browser storage.
+
+The existing `.env.example` sets `VITE_API_BASE_URL=http://localhost:8000` and
+documents `VITE_CSRF_HEADER_NAME=X-CSRF-Token`. Open the frontend at
+`http://localhost:5173` so its hostname matches the API URL. `localhost` and
+`127.0.0.1` do not share browser cookies. Vite variables are public to browser
+code; never put backend passwords, signing keys, or other secrets in them.
+
+Start the API from `backend` with
+`python -m uvicorn app.main:app --reload`, then start Vite from `frontend` with
+`npm run dev`. Use a synthetic account to check registration, login, refresh
+session restoration, and logout. Successful registration returns to sign-in;
+it does not sign the user in automatically.
+
+Workspace route guards are not implemented yet. Hiding a navigation link is
+not a security boundary; future protected APIs must enforce authorization on
+the backend.
+
 This template provides a minimal setup to get React working in Vite with HMR and some ESLint rules.
 
 Currently, two official plugins are available:
