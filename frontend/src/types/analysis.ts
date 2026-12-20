@@ -3,6 +3,7 @@ export interface AnalysisSubmissionPayload {
   job_description: string
   job_title?: string
   save_analysis?: boolean
+  job_ai_consent?: boolean
 }
 
 export interface AnalysisFormErrors {

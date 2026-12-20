@@ -30,7 +30,7 @@ export function JobDetailsForm({ jobTitle, jobDescription, errors, onJobTitleCha
       <Textarea
         id="job-description"
         label="Job description"
-        placeholder="Paste the job description, including responsibilities, required skills and qualifications."
+        placeholder="Paste the full job listing as written. No headings or special formatting needed."
         value={jobDescription}
         disabled={disabled}
         error={errors.job_description}

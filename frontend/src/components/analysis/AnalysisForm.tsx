@@ -15,6 +15,7 @@ export function AnalysisForm() {
   const [file, setFile] = useState<File | null>(null)
   const [jobTitle, setJobTitle] = useState('')
   const [jobDescription, setJobDescription] = useState('')
+  const [jobAiConsent, setJobAiConsent] = useState(false)
   const [saveAnalysis, setSaveAnalysis] = useState(false)
   const [errors, setErrors] = useState<AnalysisFormErrors>({})
   const inputRef = useRef<HTMLInputElement>(null)
@@ -49,7 +50,8 @@ export function AnalysisForm() {
     }
 
     if (!file) return
-    const payload = { ...createAnalysisPayload(file, jobTitle, jobDescription), save_analysis: saveAnalysis }
+    const payload = { ...createAnalysisPayload(file, jobTitle, jobDescription), save_analysis: saveAnalysis, job_ai_consent: jobAiConsent }
+    setJobAiConsent(false)
     submitInFlight.current = true
     try {
       const succeeded = await analyze(payload)
@@ -63,6 +65,7 @@ export function AnalysisForm() {
     if (isLoading) return
     setFile(null)
     setJobTitle('')
+    setJobAiConsent(false)
     setJobDescription('')
     setSaveAnalysis(false)
     setErrors({})
@@ -88,6 +91,7 @@ export function AnalysisForm() {
       {file && <JobFinder key={file.name + file.lastModified + file.size} file={file} disabled={isLoading}
         select={(title, description) => {
           setJobTitle(title)
+          setJobAiConsent(false)
           setJobDescription(description)
           clearRequestError()
           setErrors({})
@@ -106,10 +110,25 @@ export function AnalysisForm() {
         }}
         onJobDescriptionChange={(value) => {
           clearRequestError()
+          setJobAiConsent(false)
           setJobDescription(value)
           setErrors((current) => ({ ...current, job_description: undefined }))
         }}
       />
+
+      <label className="flex items-start gap-3 rounded-control border border-border p-4 text-sm">
+        <input type="checkbox" className="mt-1 size-4 shrink-0 accent-emerald-800"
+          checked={jobAiConsent} disabled={isLoading}
+          onChange={(event) => setJobAiConsent(event.currentTarget.checked)} />
+        <span>
+          <strong>Use Groq AI for unclear skills in this analysis</strong>
+          <span className="mt-1 block text-xs leading-5 text-secondary">
+            Optional. Sends short job description excerpts and skill names to Groq.
+            Your resume stays out of this request. Leave unchecked for local classification.
+            Editing the description clears this choice.
+          </span>
+        </span>
+      </label>
 
       <fieldset className="rounded-control border border-border bg-subtle/40 p-4">
         <legend className="px-1 text-sm font-semibold text-heading">Analysis history</legend>

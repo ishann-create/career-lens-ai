@@ -47,6 +47,7 @@ async def analyze_match(
     job_description: Annotated[str, Form(min_length=20, max_length=20_000)],
     job_title: Annotated[str | None, Form(max_length=200)] = None,
     save_analysis: Annotated[bool, Form()] = False,
+    job_ai_consent: Annotated[bool, Form()] = False,
     current_user: User = Depends(get_current_user),
     session: Session | None = Depends(get_authenticated_db),
 ) -> MatchAnalysisResponse:
@@ -74,6 +75,7 @@ async def analyze_match(
         resume,
         job.job_description,
         job.job_title,
+        **({"job_ai_consent": True} if job_ai_consent else {}),
     )
     data = result.__dict__.copy()
     data["experience"] = ExperienceMatch(

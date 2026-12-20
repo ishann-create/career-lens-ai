@@ -23,6 +23,15 @@ export function MatchBreakdown({ result }: MatchBreakdownProps) {
         <p className="text-sm text-secondary">Coverage uses the skills classified in this job description.</p>
       </CardHeader>
       <CardContent className="grid gap-5">
+        {result.warnings.filter((message) => /^(Inferred |AI classification unavailable)/.test(message))
+          .map((message) => <p className="text-sm text-secondary" key={message}>{message}</p>)}
+        {requiredCount + preferredCount === 0 && result.unclassified_skills.length > 0 && (
+          <div className="grid gap-1 text-sm">
+            <h3 className="font-semibold">Skill overlap</h3>
+            <p>{result.matched_unclassified_skills.length} of {result.unclassified_skills.length} mentioned skills found in your resume.</p>
+            <p className="text-secondary">Priority unclear for {result.unclassified_skills.join(', ')}.</p>
+          </div>
+        )}
         <CoverageMetric
           label="Required skills"
           matched={matchedRequired}

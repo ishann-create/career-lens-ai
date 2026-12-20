@@ -14,9 +14,8 @@ export function MatchScoreChart({ score }: MatchScoreChartProps) {
       <div className="max-w-xs rounded-xl bg-subtle p-4 text-center text-sm">
         <p className="font-semibold text-heading">Insufficient information to score</p>
         <p className="mt-2 text-secondary">
-          Check the match breakdown below. If no skills were classified, start a new
-          analysis with the full job description. Use headings such as “Required skills”
-          and “Preferred skills” where the listing makes that distinction.
+          The listing did not provide enough evidence to estimate a match.
+          Check the breakdown or try the full posting, including the duties and qualifications.
         </p>
       </div>
     )

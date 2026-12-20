@@ -3,6 +3,7 @@ from dataclasses import dataclass
 import re
 from app.ai.embedding_service import EmbeddingServiceError, generate_document_embedding
 from app.services.job_analyzer import analyze_job_description
+from app.services.natural_requirements import infer_requirements
 from app.services.resume_processor import ProcessedResume
 from app.services.scoring_service import calculate_weighted_score, cosine_similarity, semantic_score_component
 from app.services.skill_extractor import extract_skills
@@ -37,15 +38,21 @@ def _coverage(matched: set[str], total: set[str]) -> float | None:
     return round(len(matched) / len(total) * 100, 2) if total else None
 
 def analyze_resume_job_match(resume: ProcessedResume, job_description: str,
-                             job_title: str | None = None) -> MatchResult:
+                             job_title: str | None = None, *,
+                             job_ai_consent: bool = False) -> MatchResult:
     """Compare canonical skill sets and optional document embeddings."""
     job = analyze_job_description(job_description, job_title)
     candidate = set(extract_skills(resume.cleaned_text)["all_skills"])
     required, preferred, unclassified = map(set, (job.required_skills, job.preferred_skills, job.unclassified_skills))
+    inferred, warnings = infer_requirements(
+        _redact_personal_text(job_description), unclassified, job_ai_consent
+    )
+    for skill, label in inferred.items():
+        (required if label == "required" else preferred).add(skill)
+        unclassified.discard(skill)
     mr, mp, mu = candidate & required, candidate & preferred, candidate & unclassified
     job_skills = required | preferred | unclassified
     req_score, pref_score = _coverage(mr, required), _coverage(mp, preferred)
-    warnings: list[str] = []
     resume_embedding = None
     if job.embedding_result is not None:
         try:

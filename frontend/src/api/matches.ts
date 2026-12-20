@@ -191,6 +191,7 @@ export async function analyzeMatch(
   formData.append('job_description', payload.job_description)
   const title = payload.job_title?.trim()
   if (title) formData.append('job_title', title)
+  if (payload.job_ai_consent === true) formData.append('job_ai_consent', 'true')
   formData.append('save_analysis', String(payload.save_analysis === true))
 
   try {
