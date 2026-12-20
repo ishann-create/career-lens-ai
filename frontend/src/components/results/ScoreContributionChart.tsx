@@ -1,5 +1,5 @@
 import { getContributionChartData } from '../../lib/resultsUtils'
-import type { MatchAnalysisResponse } from '../../types/match'
+import type { MatchResultData } from '../../types/match'
 
 const colors = {
   required: 'bg-zinc-800',
@@ -7,7 +7,7 @@ const colors = {
   semantic: 'bg-slate-500',
 } as const
 
-export function ScoreContributionChart({ result }: { result: MatchAnalysisResponse }) {
+export function ScoreContributionChart({ result }: { result: MatchResultData }) {
   const chartData = getContributionChartData(result)
   if (!chartData.available) {
     return <p className="rounded-control bg-subtle/70 px-3.5 py-3 text-sm text-secondary">{chartData.unavailableReason} The score explanation table remains available below.</p>

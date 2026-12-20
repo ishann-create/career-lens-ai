@@ -3,6 +3,7 @@ import { getAuthenticationCsrfToken } from './auth'
 import { apiClient, getRateLimitMessage } from './client'
 import type { AnalysisSubmissionPayload } from '../types/analysis'
 import type { MatchAnalysisResponse } from '../types/match'
+import type { MatchResultData } from '../types/match'
 
 export interface MatchApiErrorOptions {
   status?: number
@@ -89,7 +90,7 @@ function isSkillGapAnalysis(value: unknown): boolean {
 }
 
 /** Check the API response before rendering so a backend contract mismatch is safe. */
-export function isMatchAnalysisResponse(value: unknown): value is MatchAnalysisResponse {
+export function isMatchResultData(value: unknown): value is MatchResultData {
   if (!isRecord(value) || !isRecord(value.experience) || !isRecord(value.embedding)) return false
 
   const arrays = [
@@ -98,8 +99,7 @@ export function isMatchAnalysisResponse(value: unknown): value is MatchAnalysisR
     'missing_preferred_skills', 'matched_unclassified_skills', 'missing_unclassified_skills',
     'additional_candidate_skills', 'warnings',
   ]
-  return isString(value.filename)
-    && (value.job_title === null || isString(value.job_title))
+  return (value.job_title === null || isString(value.job_title))
     && isNullableNumber(value.overall_score)
     && isString(value.score_status)
     && isString(value.scoring_version)
@@ -121,6 +121,16 @@ export function isMatchAnalysisResponse(value: unknown): value is MatchAnalysisR
     && typeof value.embedding.available === 'boolean'
     && isString(value.disclaimer)
     && isSkillGapAnalysis(value.skill_gap_analysis)
+}
+
+export function isMatchAnalysisResponse(value: unknown): value is MatchAnalysisResponse {
+  if (!isRecord(value) || !isString(value.filename) || !isMatchResultData(value)) return false
+  const saved = value.saved_analysis
+  return saved === undefined || saved === null || (
+    isRecord(saved)
+    && isString(saved.id)
+    && isString(saved.created_at)
+  )
 }
 
 function getValidationFieldErrors(data: unknown): MatchApiErrorOptions['fieldErrors'] {
@@ -181,6 +191,7 @@ export async function analyzeMatch(
   formData.append('job_description', payload.job_description)
   const title = payload.job_title?.trim()
   if (title) formData.append('job_title', title)
+  formData.append('save_analysis', String(payload.save_analysis === true))
 
   try {
     await getAuthenticationCsrfToken()

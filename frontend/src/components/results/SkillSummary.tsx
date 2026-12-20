@@ -1,9 +1,9 @@
 import { CheckCheck, CircleAlert, ListChecks } from 'lucide-react'
 import { Card } from '../ui'
 import { getSkillSummaryCounts } from '../../lib/resultsUtils'
-import type { MatchAnalysisResponse } from '../../types/match'
+import type { MatchResultData } from '../../types/match'
 
-export function SkillSummary({ result }: { result: MatchAnalysisResponse }) {
+export function SkillSummary({ result }: { result: MatchResultData }) {
   const counts = getSkillSummaryCounts(result)
   const metrics = [
     { label: 'Matched skills', count: counts.matched, icon: CheckCheck, tone: 'text-success bg-success-background' },

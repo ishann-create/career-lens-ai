@@ -2,7 +2,6 @@
 from dataclasses import dataclass
 import math
 from typing import Mapping
-import numpy as np
 
 @dataclass(frozen=True)
 class ScoreWeights:
@@ -22,6 +21,8 @@ DEFAULT_WEIGHTS = ScoreWeights()
 
 def cosine_similarity(first: object, second: object, expected_dimension: int | None = None) -> float:
     """Calculate cosine similarity after validating two embedding vectors."""
+    import numpy as np
+
     left, right = np.asarray(first, dtype=np.float64), np.asarray(second, dtype=np.float64)
     if left.ndim != 1 or right.ndim != 1 or left.shape != right.shape or not left.size:
         raise ValueError("Embedding vectors must be non-empty 1D arrays of equal dimensions.")

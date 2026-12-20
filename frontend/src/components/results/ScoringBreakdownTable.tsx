@@ -1,8 +1,8 @@
 import { formatPercentage } from '../../lib/resultsUtils'
 import { getScoreMetricDetails } from '../../lib/resultsUtils'
-import type { MatchAnalysisResponse } from '../../types/match'
+import type { MatchResultData } from '../../types/match'
 
-export function ScoringBreakdownTable({ result }: { result: MatchAnalysisResponse }) {
+export function ScoringBreakdownTable({ result }: { result: MatchResultData }) {
   const metrics = getScoreMetricDetails(result)
   const contributionTotal = metrics.reduce((sum, metric) => sum + (metric.contribution ?? 0), 0)
   const hasContributions = metrics.some((metric) => metric.contribution !== null)

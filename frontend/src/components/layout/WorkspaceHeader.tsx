@@ -12,6 +12,8 @@ interface WorkspaceHeaderProps {
 
 const pageNames: Record<string, string> = {
   '/analyze': 'New analysis',
+  '/dashboard': 'Dashboard',
+  '/history': 'Analysis history',
   '/results': 'Results',
   '/recommendations': 'Recommendations',
   '/interview': 'Interview prep',

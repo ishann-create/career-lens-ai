@@ -1,8 +1,8 @@
 import { Card, CardContent, CardHeader, ProgressBar } from '../ui'
 import { getCategoryCoverage } from '../../lib/skillGapUtils'
-import type { MatchAnalysisResponse } from '../../types/match'
+import type { MatchResultData } from '../../types/match'
 
-export function SkillGapCategoryCoverage({ result }: { result: MatchAnalysisResponse }) {
+export function SkillGapCategoryCoverage({ result }: { result: MatchResultData }) {
   const categories = getCategoryCoverage(result)
 
   return (

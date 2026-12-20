@@ -1,4 +1,4 @@
-import type { MatchAnalysisResponse } from '../types/match'
+import type { MatchResultData } from '../types/match'
 
 export type SkillRequirement = 'required' | 'preferred'
 export type SkillResumeStatus = 'matched' | 'not_detected'
@@ -51,7 +51,7 @@ const scoreMetricLabels: Record<ScoreMetricId, string> = {
 }
 
 /** Join backend component inputs with its returned weights and contributions. */
-export function getScoreMetricDetails(result: MatchAnalysisResponse): ScoreMetricDetails[] {
+export function getScoreMetricDetails(result: MatchResultData): ScoreMetricDetails[] {
   const metrics: ScoreMetricId[] = ['required', 'preferred', 'semantic']
   const inputs: Record<ScoreMetricId, number | null> = {
     required: result.required_skill_coverage,
@@ -70,7 +70,7 @@ export function getScoreMetricDetails(result: MatchAnalysisResponse): ScoreMetri
 }
 
 /** Only show a complete, internally consistent contribution breakdown. */
-export function getContributionChartData(result: MatchAnalysisResponse): ContributionChartData {
+export function getContributionChartData(result: MatchResultData): ContributionChartData {
   const allMetrics = getScoreMetricDetails(result)
   const contributionKeys = Object.keys(result.weighted_contributions)
   const weightKeys = Object.keys(result.effective_weights)
@@ -106,7 +106,7 @@ export function getContributionChartData(result: MatchAnalysisResponse): Contrib
 }
 
 /** Create a mutually exclusive partition of classified skills; required wins if repeated. */
-export function getSkillDistribution(result: MatchAnalysisResponse): SkillDistribution {
+export function getSkillDistribution(result: MatchResultData): SkillDistribution {
   const data = result as unknown as Record<string, unknown>
   const arrayKeys = [
     'required_skills', 'preferred_skills', 'unclassified_skills',
@@ -176,7 +176,7 @@ function normalizedSet(skills: readonly string[]): Set<string> {
 }
 
 /** Build one deterministic row per skill, giving required classification precedence. */
-export function buildSkillComparisonRows(result: MatchAnalysisResponse): SkillComparisonRow[] {
+export function buildSkillComparisonRows(result: MatchResultData): SkillComparisonRow[] {
   const matchedRequired = normalizedSet(result.matched_required_skills)
   const missingRequired = normalizedSet(result.missing_required_skills)
   const matchedPreferred = normalizedSet(result.matched_preferred_skills)
@@ -207,7 +207,7 @@ export function buildSkillComparisonRows(result: MatchAnalysisResponse): SkillCo
 }
 
 /** Count unique skill names while preserving the backend's classification lists. */
-export function getSkillSummaryCounts(result: MatchAnalysisResponse): SkillSummaryCounts {
+export function getSkillSummaryCounts(result: MatchResultData): SkillSummaryCounts {
   return {
     matched: uniqueSkills([
       ...result.matched_required_skills,
@@ -244,7 +244,7 @@ export function filterSkills(
 }
 
 /** Order rule-based next steps by backend priority, then by the API gap lists. */
-export function getNextStepSkills(result: MatchAnalysisResponse): { required: string[]; preferred: string[] } {
+export function getNextStepSkills(result: MatchResultData): { required: string[]; preferred: string[] } {
   const requiredGaps = uniqueSkills(result.missing_required_skills)
   const preferredGaps = uniqueSkills(result.missing_preferred_skills)
   const requiredKeys = normalizedSet(requiredGaps)
@@ -256,9 +256,19 @@ export function getNextStepSkills(result: MatchAnalysisResponse): { required: st
     .filter((item) => item.requirement_type === 'preferred' && preferredKeys.has(item.skill.toLowerCase()))
     .map((item) => item.skill)
 
+  function prioritize(priorityOrder: string[], allGaps: string[]): string[] {
+    const gapKeys = normalizedSet(allGaps)
+    return uniqueSkills([
+      ...priorityOrder.filter((skill) => gapKeys.has(skill.toLowerCase())),
+      ...sortSkills(allGaps.filter((skill) => !priorityOrder.some(
+        (prioritySkill) => prioritySkill.toLowerCase() === skill.toLowerCase(),
+      ))),
+    ])
+  }
+
   return {
-    required: sortSkills(uniqueSkills([...orderedRequired, ...requiredGaps])),
-    preferred: sortSkills(uniqueSkills([...orderedPreferred, ...preferredGaps])),
+    required: prioritize(orderedRequired, requiredGaps),
+    preferred: prioritize(orderedPreferred, preferredGaps),
   }
 }
 

@@ -6,6 +6,7 @@ import httpx
 import numpy as np
 import pytest
 
+from app.ai import embedding_service
 from app.ai.embedding_service import (
     DocumentEmbeddingResult,
     EmbeddingModelUnavailable,
@@ -53,8 +54,8 @@ def fake_embedding(text: str, *, settings: EmbeddingSettings) -> DocumentEmbeddi
 @pytest.fixture(autouse=True)
 def mocked_embedding_service(monkeypatch, authenticated_workspace):
     """Keep standard tests offline and avoid unnecessary model inference."""
-    monkeypatch.setattr(job_analyzer, "get_embedding_settings", EmbeddingSettings)
-    monkeypatch.setattr(job_analyzer, "generate_document_embedding", fake_embedding)
+    monkeypatch.setattr(embedding_service, "get_embedding_settings", EmbeddingSettings)
+    monkeypatch.setattr(embedding_service, "generate_document_embedding", fake_embedding)
 
 
 def post_job(payload: dict[str, object]) -> httpx.Response:
@@ -318,7 +319,7 @@ def test_model_unavailable_preserves_rule_based_results(monkeypatch):
     def unavailable(*_args, **_kwargs):
         raise EmbeddingModelUnavailable("The local model is unavailable.")
 
-    monkeypatch.setattr(job_analyzer, "generate_document_embedding", unavailable)
+    monkeypatch.setattr(embedding_service, "generate_document_embedding", unavailable)
     result = analyze_job_description(VALID_DESCRIPTION)
 
     assert result.required_skills == ["FastAPI", "PostgreSQL", "Python"]
@@ -383,3 +384,22 @@ def test_health_endpoint_remains_available_after_job_router_registration():
     response = asyncio.run(get_health())
     assert response.status_code == 200
     assert response.json() == {"status": "healthy"}
+
+
+def test_standalone_r_in_required_list_is_classified_as_required():
+    result = analyze_job_description(
+        "Data analyst\nRequired skills:\n- R\n- SQL\nPreferred skills:\n- Python"
+    )
+
+    assert result.required_skills == ["R", "SQL"]
+    assert result.preferred_skills == ["Python"]
+
+
+@pytest.mark.parametrize("heading", ["Bonus skills:", "Optional skills:", "Desirable skills:"])
+def test_qualified_preference_headings_classify_bullets_as_preferred(heading: str):
+    result = analyze_job_description(
+        f"Must-have skills:\n- Kubernetes\n{heading}\n- Prometheus"
+    )
+
+    assert result.required_skills == ["Kubernetes"]
+    assert result.preferred_skills == ["Prometheus"]

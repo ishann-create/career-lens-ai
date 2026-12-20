@@ -2,7 +2,7 @@ import { zodResolver } from '@hookform/resolvers/zod'
 import { ArrowRight } from 'lucide-react'
 import { useState } from 'react'
 import { useForm } from 'react-hook-form'
-import { Link, useNavigate } from 'react-router-dom'
+import { Link, useLocation, useNavigate } from 'react-router-dom'
 import { AuthenticationApiError } from '../../api/auth'
 import { useAuth } from '../../context/useAuth'
 import { loginSchema } from '../../lib/authValidation'
@@ -16,6 +16,7 @@ export function LoginForm() {
   const [submitError, setSubmitError] = useState<string | null>(null)
   const { login, operation, error: authError, clearError } = useAuth()
   const navigate = useNavigate()
+  const location = useLocation()
   const {
     register,
     handleSubmit,
@@ -35,7 +36,26 @@ export function LoginForm() {
     try {
       await login({ email: values.email, password: values.password })
       reset()
-      navigate('/analyze', { replace: true })
+      const state = location.state
+      const requestedPath = typeof state === 'object' && state !== null && 'from' in state && typeof state.from === 'string'
+        ? state.from
+        : null
+      let safePath = '/dashboard'
+      if (requestedPath?.startsWith('/') && !requestedPath.startsWith('//') && !requestedPath.includes('\\')) {
+        try {
+          const destination = new URL(requestedPath, window.location.origin)
+          const protectedRoots = ['/dashboard', '/analyze', '/results', '/recommendations', '/interview', '/history']
+          const isProtectedDestination = protectedRoots.some((root) => (
+            destination.pathname === root || destination.pathname.startsWith(`${root}/`)
+          ))
+          if (destination.origin === window.location.origin && isProtectedDestination) {
+            safePath = `${destination.pathname}${destination.search}${destination.hash}`
+          }
+        } catch {
+          // An invalid router state falls back to the authenticated dashboard.
+        }
+      }
+      navigate(safePath, { replace: true })
     } catch (error: unknown) {
       setSubmitError(error instanceof AuthenticationApiError
         ? error.message

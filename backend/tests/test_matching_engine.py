@@ -2,10 +2,13 @@
 from types import SimpleNamespace
 from unittest.mock import patch
 import pytest
+from app.ai import embedding_service
+from app.ai.embedding_service import EmbeddingSettings
 from test_resume_parser import make_pdf
 from fastapi.testclient import TestClient
 from app.main import app
 from app.services.matching_engine import analyze_resume_job_match
+from app.services import matching_engine
 from app.services.resume_processor import ProcessedResume
 from workspace_auth import configure_workspace_client
 
@@ -49,5 +52,62 @@ def test_no_classified_requirements_does_not_create_overall_score():
         result=analyze_resume_job_match(resume,"A sufficiently long job description here.")
     assert result.overall_score is None
     assert result.score_status == "insufficient_requirements"
+
+
+def test_accuracy_demo_skill_classification_matches_inline_and_multiline_headings(monkeypatch):
+    """Both supported heading layouts keep the same required/preferred sets."""
+    from app.services.resume_processor import ProcessedResume
+    from app.services.text_preprocessor import clean_resume_text
+
+    def fake_embedding(text, *, settings=None):
+        return SimpleNamespace(
+            document_embedding=[1.0, 0.0],
+            embedding_dimension=2,
+            chunk_count=1,
+            original_token_count=len(text.split()),
+            model_name=settings.model_name if settings else "test-model",
+            device="cpu",
+            normalized=True,
+        )
+
+    monkeypatch.setattr(embedding_service, "get_embedding_settings", lambda: EmbeddingSettings())
+    monkeypatch.setattr(embedding_service, "generate_document_embedding", fake_embedding)
+    monkeypatch.setattr(matching_engine, "generate_document_embedding", fake_embedding)
+
+    resume_text = (
+        "Frontend developer skills: HTML, CSS, JavaScript, React, TypeScript, and Git. "
+        "Developed responsive web applications and integrated backend APIs."
+    )
+    resume = ProcessedResume(
+        "synthetic_frontend_resume.txt",
+        None,
+        resume_text,
+        clean_resume_text(resume_text),
+    )
+    inline = (
+        "Required skills: HTML, CSS, JavaScript, React, TypeScript, Git, Docker, Python.\n"
+        "Preferred skills: AWS, PostgreSQL, GraphQL, Redux."
+    )
+    multiline = (
+        "Required skills:\n- HTML\n- CSS\n- JavaScript\n- React\n- TypeScript\n"
+        "- Git\n- Docker\n- Python\nPreferred skills:\n- AWS\n- PostgreSQL\n"
+        "- GraphQL\n- Redux"
+    )
+
+    inline_result = analyze_resume_job_match(resume, inline, "Frontend Developer")
+    multiline_result = analyze_resume_job_match(resume, multiline, "Frontend Developer")
+
+    expected_required = ["CSS", "Docker", "HTML", "JavaScript", "Python", "React", "TypeScript", "Git"]
+    expected_preferred = ["AWS", "GraphQL", "PostgreSQL", "Redux"]
+    assert inline_result.required_skills == multiline_result.required_skills
+    assert inline_result.preferred_skills == multiline_result.preferred_skills
+    assert set(inline_result.required_skills) == set(expected_required)
+    assert set(inline_result.preferred_skills) == set(expected_preferred)
+    assert inline_result.required_skill_coverage == multiline_result.required_skill_coverage == 75.0
+    assert inline_result.preferred_skill_coverage == multiline_result.preferred_skill_coverage == 0.0
+    assert set(inline_result.matched_required_skills) == {"CSS", "HTML", "JavaScript", "React", "TypeScript", "Git"}
+    assert set(inline_result.missing_required_skills) == {"Docker", "Python"}
+    assert inline_result.matched_preferred_skills == []
+    assert set(inline_result.missing_preferred_skills) == set(expected_preferred)
 
 

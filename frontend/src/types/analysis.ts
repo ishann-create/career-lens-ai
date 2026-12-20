@@ -2,6 +2,7 @@ export interface AnalysisSubmissionPayload {
   file: File
   job_description: string
   job_title?: string
+  save_analysis?: boolean
 }
 
 export interface AnalysisFormErrors {

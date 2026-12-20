@@ -38,6 +38,8 @@ def synthetic_rate_limit_settings():
         csrf_ip_window=60,
         resume_ip_max=10,
         resume_ip_window=60,
+        read_ip_max=60,
+        read_ip_window=60,
         recommendation_ip_max=5,
         recommendation_ip_window=60,
         interview_ip_max=5,

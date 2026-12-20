@@ -1,9 +1,9 @@
 import { ArrowUpRight, ListChecks } from 'lucide-react'
 import { Badge, Card, CardContent, CardHeader } from '../ui'
 import { getNextStepSkills } from '../../lib/resultsUtils'
-import type { MatchAnalysisResponse } from '../../types/match'
+import type { MatchResultData } from '../../types/match'
 
-export function NextSteps({ result }: { result: MatchAnalysisResponse }) {
+export function NextSteps({ result }: { result: MatchResultData }) {
   const nextSteps = getNextStepSkills(result)
   const missingUnclassifiedCount = new Set(result.missing_unclassified_skills.map((skill) => skill.trim().toLowerCase())).size
   const hasSteps = nextSteps.required.length > 0 || nextSteps.preferred.length > 0
@@ -19,8 +19,8 @@ export function NextSteps({ result }: { result: MatchAnalysisResponse }) {
       <CardHeader>
         <div className="flex items-start justify-between gap-3">
           <div>
-            <h2 className="text-base font-semibold tracking-tight text-heading">Next steps</h2>
-            <p className="mt-1 text-sm text-secondary">A short review list based on this comparison.</p>
+            <h2 className="text-base font-semibold tracking-tight text-heading">What to review first</h2>
+            <p className="mt-1 text-sm text-secondary">Required gaps come first, followed by preferred skills not detected in the resume text.</p>
           </div>
           <Badge variant="neutral">Rule-based guidance</Badge>
         </div>
@@ -52,12 +52,16 @@ export function NextSteps({ result }: { result: MatchAnalysisResponse }) {
 }
 
 function NextStepItem({ skill, requirement }: { skill: string; requirement: 'required' | 'preferred' }) {
+  const guidance = requirement === 'required'
+    ? 'This skill is marked required but was not detected in the resume text. Add a concrete example only if it reflects your experience; otherwise, treat it as a learning goal.'
+    : 'This skill is marked preferred but was not detected in the resume text. Add accurate evidence if you have it, or keep it as a lower-priority learning goal.'
+
   return (
     <li className="flex items-start gap-3 rounded-control border border-border px-3.5 py-3">
       <ArrowUpRight aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-accent" />
       <div className="min-w-0">
-        <p className="text-sm font-medium text-heading">Review the {requirement} {skill} requirement.</p>
-        <p className="mt-1 text-xs leading-5 text-secondary">If you have relevant experience, describe where and how you used it in your resume.</p>
+        <p className="text-sm font-medium text-heading">{skill} · {requirement} skill</p>
+        <p className="mt-1 text-xs leading-5 text-secondary">{guidance}</p>
       </div>
     </li>
   )

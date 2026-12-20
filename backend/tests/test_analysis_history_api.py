@@ -1,6 +1,7 @@
 """HTTP behavior and access controls for saved analysis history."""
 
 from datetime import UTC, datetime
+from dataclasses import replace
 from math import ceil
 from uuid import uuid4
 from unittest.mock import Mock
@@ -125,3 +126,28 @@ def test_history_database_failure_is_sanitized_and_not_cached(
     test_session = authenticated_workspace._test_workspace_session
     assert test_session.scalar_calls == 1  # Session lookup only; service failed before count/list.
     assert test_session.rollback_calls == 1
+
+
+def test_history_reads_use_independent_budget_from_resume_analysis(
+    monkeypatch, authenticated_workspace, synthetic_rate_limit_settings
+):
+    from app.security import rate_limit_dependencies
+
+    monkeypatch.setattr(
+        rate_limit_dependencies,
+        "get_rate_limit_settings",
+        lambda: replace(
+            synthetic_rate_limit_settings,
+            resume_ip_max=1,
+            read_ip_max=5,
+        ),
+    )
+    monkeypatch.setattr(analyses_api, "get_analysis_history", Mock(return_value=_sample_page()))
+
+    with TestClient(app) as client:
+        configure_workspace_client(client)
+        first = client.get("/api/v1/analyses")
+        second = client.get("/api/v1/analyses")
+
+    assert first.status_code == 200
+    assert second.status_code == 200

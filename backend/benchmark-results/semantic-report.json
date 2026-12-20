@@ -1,0 +1,256 @@
+{
+  "dataset_case_count": 20,
+  "evaluation": {
+    "average_similarity_by_relevance": {
+      "partial": 0.40287119824712203,
+      "relevant": 0.6716799986526357,
+      "unrelated": 0.15648633158351968
+    },
+    "case_scores": [
+      {
+        "case_id": "SEM-01",
+        "complete_expected_order": true,
+        "dimension": "equivalent_frontend_terms",
+        "relevant_ranked_above_unrelated": true,
+        "similarity": {
+          "partial": 0.3970195759036192,
+          "relevant": 0.8242880496582335,
+          "unrelated": 0.13425915093829094
+        }
+      },
+      {
+        "case_id": "SEM-02",
+        "complete_expected_order": false,
+        "dimension": "frontend_short_text",
+        "relevant_ranked_above_unrelated": true,
+        "similarity": {
+          "partial": 0.09543466305715574,
+          "relevant": 0.5698186783125204,
+          "unrelated": 0.10877677640926538
+        }
+      },
+      {
+        "case_id": "SEM-03",
+        "complete_expected_order": true,
+        "dimension": "backend_paraphrase",
+        "relevant_ranked_above_unrelated": true,
+        "similarity": {
+          "partial": 0.28124234915974794,
+          "relevant": 0.7754271588022353,
+          "unrelated": 0.02879570093150247
+        }
+      },
+      {
+        "case_id": "SEM-04",
+        "complete_expected_order": true,
+        "dimension": "backend_long_description",
+        "relevant_ranked_above_unrelated": true,
+        "similarity": {
+          "partial": 0.25287088738355246,
+          "relevant": 0.5403171437256343,
+          "unrelated": 0.1738837221292351
+        }
+      },
+      {
+        "case_id": "SEM-05",
+        "complete_expected_order": true,
+        "dimension": "data_analyst_synonyms",
+        "relevant_ranked_above_unrelated": true,
+        "similarity": {
+          "partial": 0.281714931566169,
+          "relevant": 0.6276781063734468,
+          "unrelated": 0.14241128823165433
+        }
+      },
+      {
+        "case_id": "SEM-06",
+        "complete_expected_order": true,
+        "dimension": "machine_learning_equivalent_terms",
+        "relevant_ranked_above_unrelated": true,
+        "similarity": {
+          "partial": 0.43800156764684245,
+          "relevant": 0.6645289398760115,
+          "unrelated": 0.02167912720375013
+        }
+      },
+      {
+        "case_id": "SEM-07",
+        "complete_expected_order": true,
+        "dimension": "devops_paraphrase",
+        "relevant_ranked_above_unrelated": true,
+        "similarity": {
+          "partial": 0.48693905239400753,
+          "relevant": 0.6103064060831288,
+          "unrelated": 0.02302639367936043
+        }
+      },
+      {
+        "case_id": "SEM-08",
+        "complete_expected_order": true,
+        "dimension": "cloud_keyword_stuffing",
+        "relevant_ranked_above_unrelated": true,
+        "similarity": {
+          "partial": 0.7253683926371639,
+          "relevant": 0.8036368820258301,
+          "unrelated": 0.6558815036000651
+        }
+      },
+      {
+        "case_id": "SEM-09",
+        "complete_expected_order": true,
+        "dimension": "similar_title_different_responsibilities",
+        "relevant_ranked_above_unrelated": true,
+        "similarity": {
+          "partial": 0.4596416705386508,
+          "relevant": 0.637433999208946,
+          "unrelated": 0.3760493427574683
+        }
+      },
+      {
+        "case_id": "SEM-10",
+        "complete_expected_order": true,
+        "dimension": "similar_title_different_responsibilities",
+        "relevant_ranked_above_unrelated": true,
+        "similarity": {
+          "partial": 0.4981858034480915,
+          "relevant": 0.5265710560364647,
+          "unrelated": 0.30306881852167766
+        }
+      },
+      {
+        "case_id": "SEM-11",
+        "complete_expected_order": true,
+        "dimension": "mobile_equivalent_terms",
+        "relevant_ranked_above_unrelated": true,
+        "similarity": {
+          "partial": 0.44572347068588675,
+          "relevant": 0.7652131064401329,
+          "unrelated": 0.09295916002044868
+        }
+      },
+      {
+        "case_id": "SEM-12",
+        "complete_expected_order": true,
+        "dimension": "java_language_boundary",
+        "relevant_ranked_above_unrelated": true,
+        "similarity": {
+          "partial": 0.29029744021010134,
+          "relevant": 0.7183214918207507,
+          "unrelated": 0.08843927515417967
+        }
+      },
+      {
+        "case_id": "SEM-13",
+        "complete_expected_order": true,
+        "dimension": "database_synonyms",
+        "relevant_ranked_above_unrelated": true,
+        "similarity": {
+          "partial": 0.34029208112219395,
+          "relevant": 0.8083215129619233,
+          "unrelated": -0.03260015804484032
+        }
+      },
+      {
+        "case_id": "SEM-14",
+        "complete_expected_order": false,
+        "dimension": "api_integration_paraphrase",
+        "relevant_ranked_above_unrelated": true,
+        "similarity": {
+          "partial": 0.516864713104545,
+          "relevant": 0.4934793704473871,
+          "unrelated": 0.07550967520371082
+        }
+      },
+      {
+        "case_id": "SEM-15",
+        "complete_expected_order": true,
+        "dimension": "testing_synonyms",
+        "relevant_ranked_above_unrelated": true,
+        "similarity": {
+          "partial": 0.4312877324837031,
+          "relevant": 0.4573452310455055,
+          "unrelated": 0.011775721504583461
+        }
+      },
+      {
+        "case_id": "SEM-16",
+        "complete_expected_order": true,
+        "dimension": "security_responsibilities",
+        "relevant_ranked_above_unrelated": true,
+        "similarity": {
+          "partial": 0.2416242135960521,
+          "relevant": 0.7709621334155351,
+          "unrelated": 0.04932131259855153
+        }
+      },
+      {
+        "case_id": "SEM-17",
+        "complete_expected_order": true,
+        "dimension": "long_description_noise",
+        "relevant_ranked_above_unrelated": true,
+        "similarity": {
+          "partial": 0.3649796125731135,
+          "relevant": 0.8131464106031085,
+          "unrelated": 0.14922585239218988
+        }
+      },
+      {
+        "case_id": "SEM-18",
+        "complete_expected_order": true,
+        "dimension": "keyword_stuffing",
+        "relevant_ranked_above_unrelated": true,
+        "similarity": {
+          "partial": 0.4885495435780999,
+          "relevant": 0.6165070358259015,
+          "unrelated": 0.45232758694657393
+        }
+      },
+      {
+        "case_id": "SEM-19",
+        "complete_expected_order": true,
+        "dimension": "equivalent_cloud_terms",
+        "relevant_ranked_above_unrelated": true,
+        "similarity": {
+          "partial": 0.518387834249509,
+          "relevant": 0.7548059326988781,
+          "unrelated": 0.17310570269561218
+        }
+      },
+      {
+        "case_id": "SEM-20",
+        "complete_expected_order": true,
+        "dimension": "short_vs_long_description",
+        "relevant_ranked_above_unrelated": true,
+        "similarity": {
+          "partial": 0.5029984296042358,
+          "relevant": 0.6554913276911436,
+          "unrelated": 0.10183067879711477
+        }
+      }
+    ],
+    "complete_three_way_order_accuracy": 0.9,
+    "configuration": {
+      "batch_size": 16,
+      "comparison_groups": 20,
+      "device": "cpu",
+      "local_files_only": true,
+      "max_sequence_length": 256,
+      "universal_threshold_used": false
+    },
+    "failed_comparison_ids": [],
+    "failed_complete_order_ids": [
+      "SEM-02",
+      "SEM-14"
+    ],
+    "model_name": "sentence-transformers/all-MiniLM-L6-v2",
+    "relevant_vs_unrelated_ranking_accuracy": 1.0,
+    "status": "measured"
+  },
+  "fixture_source": "manually labeled synthetic comparison groups",
+  "generated_at_utc": "2026-12-20T08:24:34.703524+00:00",
+  "limitations": [
+    "Cosine similarity is evaluated for ranking only; no universal acceptance threshold is implied.",
+    "The small synthetic set does not establish performance on real resumes or job descriptions."
+  ],
+  "report_version": 1
+}

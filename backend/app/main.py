@@ -14,6 +14,7 @@ from app.api.analyses import router as analyses_router
 from app.api.embeddings import router as embeddings_router
 from app.api.database import router as database_router
 from app.api.interviews import router as interviews_router
+from app.api.persistent_guidance import router as persistent_guidance_router
 from app.api.jobs import router as jobs_router
 from app.api.matches import router as matches_router
 from app.api.recommendations import router as recommendations_router
@@ -114,7 +115,10 @@ app.include_router(embeddings_router)
 app.include_router(interviews_router)
 app.include_router(jobs_router)
 app.include_router(matches_router)
+# Keep the static /recommendations/health route ahead of the saved
+# recommendation /{recommendation_id} route registered below.
 app.include_router(recommendations_router)
+app.include_router(persistent_guidance_router)
 app.include_router(analyses_router)
 app.include_router(auth_router)
 

@@ -1,11 +1,11 @@
 import { useId, useState } from 'react'
 import { ChevronDown, ChevronUp, Scale } from 'lucide-react'
 import { Card } from '../ui'
-import type { MatchAnalysisResponse } from '../../types/match'
+import type { MatchResultData } from '../../types/match'
 import { ScoreContributionChart } from './ScoreContributionChart'
 import { ScoringBreakdownTable } from './ScoringBreakdownTable'
 
-export function ScoreInsights({ result }: { result: MatchAnalysisResponse }) {
+export function ScoreInsights({ result }: { result: MatchResultData }) {
   const [expanded, setExpanded] = useState(false)
   const panelId = useId()
 

@@ -1,10 +1,10 @@
 import { Card, CardContent, CardHeader, ProgressBar } from '../ui'
 import { formatCosineSimilarity, formatPercentage } from '../../lib/resultsUtils'
-import type { MatchAnalysisResponse } from '../../types/match'
+import type { MatchResultData } from '../../types/match'
 import { MetricInfo } from './MetricInfo'
 
 interface MatchBreakdownProps {
-  result: MatchAnalysisResponse
+  result: MatchResultData
 }
 function uniqueCount(skills: readonly string[]): number {
   return new Set(skills.map((skill) => skill.trim().toLowerCase()).filter(Boolean)).size

@@ -1,7 +1,7 @@
 import { Cell, Pie, PieChart, ResponsiveContainer, Tooltip } from 'recharts'
 import { Card, CardContent, CardHeader } from '../ui'
 import { getSkillDistribution } from '../../lib/resultsUtils'
-import type { MatchAnalysisResponse } from '../../types/match'
+import type { MatchResultData } from '../../types/match'
 
 const distributionColors = {
   matched: '#047857',
@@ -9,7 +9,7 @@ const distributionColors = {
   preferredGaps: '#94a3b8',
 } as const
 
-export function SkillDistributionChart({ result }: { result: MatchAnalysisResponse }) {
+export function SkillDistributionChart({ result }: { result: MatchResultData }) {
   const distribution = getSkillDistribution(result)
 
   if (!distribution.available) {

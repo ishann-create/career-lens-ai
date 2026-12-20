@@ -212,7 +212,32 @@ def _has_ambiguity_context(
         if position >= 0
     ]
     line_end = min(sentence_endings) if sentence_endings else len(text)
-    return context_pattern.search(text[line_start:line_end]) is not None
+    if context_pattern.search(text[line_start:line_end]) is not None:
+        return True
+
+    # A lone R in a clearly labeled skills list is a common language entry.
+    # Keep this narrow: ordinary prose and unlabeled single-letter mentions
+    # still need an explicit programming/statistics context on their line.
+    line = text[line_start:line_end]
+    if match.group(0) != "R" or not re.fullmatch(
+        r"\s*(?:[-*]|\d+[.)])\s+R\s*[,;:]?\s*",
+        line,
+    ):
+        return False
+
+    previous_lines = text[:line_start].splitlines()
+    previous_heading = next(
+        (previous.strip() for previous in reversed(previous_lines) if previous.strip()),
+        "",
+    )
+    return bool(
+        re.fullmatch(
+            r"(?:(?:required|preferred|must[- ]have|bonus|optional|technical|"
+            r"programming)\s+)*(?:skills?|programming\s+languages|languages)\s*:",
+            previous_heading,
+            re.IGNORECASE,
+        )
+    )
 
 
 def find_skill_mentions(text: str) -> list[SkillMention]:

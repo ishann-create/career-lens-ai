@@ -1,4 +1,4 @@
-import { ArrowLeft, FilePlus2, Lightbulb, LogOut, MessageSquareText, ScanSearch, X } from 'lucide-react'
+import { ArrowLeft, ChevronUp, FilePlus2, History, LayoutDashboard, Lightbulb, LogOut, MessageSquareText, ScanSearch, X } from 'lucide-react'
 import { NavLink, Link } from 'react-router-dom'
 import type { AuthenticatedUser, AuthenticationStatus } from '../../types/auth'
 import { Alert } from '../ui/Alert'
@@ -19,7 +19,9 @@ interface SidebarProps {
 }
 
 const workspaceLinks = [
+  { to: '/dashboard', label: 'Dashboard', icon: LayoutDashboard },
   { to: '/analyze', label: 'New analysis', icon: FilePlus2 },
+  { to: '/history', label: 'Analysis history', icon: History },
   { to: '/results', label: 'Results', icon: ScanSearch },
   { to: '/recommendations', label: 'Recommendations', icon: Lightbulb },
   { to: '/interview', label: 'Interview prep', icon: MessageSquareText },
@@ -66,7 +68,7 @@ export function Sidebar({
           <NavLink
             key={to}
             to={to}
-            end
+            end={to !== '/history'}
             onClick={onNavigate}
             className={({ isActive }) => `flex min-h-10 items-center gap-3 rounded-control px-3 text-sm transition-colors duration-ui ${isActive ? 'bg-subtle font-medium text-heading' : 'text-secondary hover:bg-subtle hover:text-heading'}`}
           >
@@ -88,14 +90,17 @@ export function Sidebar({
           </Alert>
         )}
         {user ? (
-          <div className="flex min-w-0 items-center gap-2.5 px-2 py-1">
-            <span aria-hidden="true" className="grid size-9 shrink-0 place-items-center rounded-full bg-emerald-50 text-xs font-semibold text-emerald-900">
-              {initials}
-            </span>
-            <span className="min-w-0 truncate text-sm font-medium text-heading" title={user.full_name}>
-              {user.full_name}
-            </span>
-          </div>
+          <details className="group relative">
+            <summary aria-label="Account menu" className="flex min-h-11 cursor-pointer list-none items-center gap-2.5 rounded-control px-2 py-1 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent [&::-webkit-details-marker]:hidden">
+              <span aria-hidden="true" className="grid size-9 shrink-0 place-items-center rounded-full bg-emerald-50 text-xs font-semibold text-emerald-900">{initials}</span>
+              <span className="min-w-0 flex-1 truncate text-left text-sm font-medium text-heading" title={user.full_name}>{user.full_name}</span>
+              <ChevronUp aria-hidden="true" className="size-4 shrink-0 text-muted transition-transform group-open:rotate-180" />
+            </summary>
+            <div className="absolute bottom-full left-0 z-30 mb-2 grid w-full gap-2 rounded-control border border-border bg-white p-3 shadow-popover">
+              <p className="break-all text-xs text-secondary">{user.email}</p>
+              <Button variant="outline" size="small" className="w-full" disabled={logoutPending} loading={logoutPending} icon={!logoutPending && <LogOut aria-hidden="true" className="size-4" />} onClick={() => { void onLogout() }}>{logoutPending ? 'Signing out…' : 'Sign out'}</Button>
+            </div>
+          </details>
         ) : authStatus === 'checking' ? (
           <p role="status" className="px-3 py-2 text-xs text-muted">Checking account…</p>
         ) : authStatus === 'unavailable' ? (
@@ -112,19 +117,6 @@ export function Sidebar({
               Create account
             </Link>
           </div>
-        )}
-        {user && (
-          <Button
-            variant="outline"
-            size="medium"
-            className="w-full"
-            disabled={logoutPending}
-            loading={logoutPending}
-            icon={!logoutPending && <LogOut aria-hidden="true" className="size-4" />}
-            onClick={() => { void onLogout() }}
-          >
-            {logoutPending ? 'Signing out…' : 'Sign out'}
-          </Button>
         )}
         <NavLink
           to="/"

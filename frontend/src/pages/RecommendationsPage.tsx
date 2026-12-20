@@ -66,6 +66,7 @@ function RecommendationsPage() {
           <Link to="/analyze" className="mt-5 inline-flex min-h-10 items-center gap-2 rounded-control px-3 text-sm font-medium text-accent hover:bg-accent-background focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent">
             Start analysis<ArrowRight aria-hidden="true" className="size-4" />
           </Link>
+          <Link to="/history" className="inline-flex min-h-9 items-center rounded-control px-3 text-sm font-medium text-secondary hover:text-heading">Open saved reports</Link>
         </div>
       </section>
     )
@@ -93,6 +94,7 @@ function RecommendationsPage() {
             <Link to="/interview" className="inline-flex min-h-10 items-center gap-2 rounded-control border border-border px-3 text-sm font-medium text-heading hover:bg-subtle focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent">
               Interview practice <MessageSquareText aria-hidden="true" className="size-4" />
             </Link>
+            {result.saved_analysis && <Link to={`/history/${encodeURIComponent(result.saved_analysis.id)}`} className="inline-flex min-h-10 items-center gap-2 rounded-control border border-border px-3 text-sm font-medium text-heading hover:bg-subtle focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent">Saved guidance and practice</Link>}
           </div>
         </CardContent>
       </Card>

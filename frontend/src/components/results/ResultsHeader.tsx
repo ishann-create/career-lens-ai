@@ -1,9 +1,10 @@
-import { ArrowRight, Lightbulb, MessageSquareText } from 'lucide-react'
+import { ArrowRight, Download, Lightbulb, MessageSquareText } from 'lucide-react'
 import { Link } from 'react-router-dom'
 import { useAnalysis } from '../../context/useAnalysis'
-import type { MatchAnalysisResponse } from '../../types/match'
+import { Button } from '../ui/Button'
+import type { MatchResultData } from '../../types/match'
 
-export function ResultsHeader({ result }: { result: MatchAnalysisResponse }) {
+export function ResultsHeader({ result, onDownload }: { result: MatchResultData; onDownload: () => void }) {
   const { clearAnalysis } = useAnalysis()
   const jobTitle = result.job_title?.trim()
 
@@ -14,6 +15,7 @@ export function ResultsHeader({ result }: { result: MatchAnalysisResponse }) {
         <p className="mt-2 break-words text-sm text-secondary">Resume match for <span className="font-medium text-heading">{jobTitle || 'the supplied job description'}</span></p>
       </div>
       <div className="flex flex-wrap gap-2">
+        <Button variant="outline" icon={<Download aria-hidden="true" className="size-4" />} onClick={onDownload}>Download PDF</Button>
         <Link to="/recommendations" className="inline-flex min-h-10 shrink-0 items-center justify-center gap-2 rounded-control border border-border bg-white px-3.5 text-sm font-medium text-heading transition-colors hover:bg-subtle focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent">
           Career recommendations <Lightbulb aria-hidden="true" className="size-4" />
         </Link>

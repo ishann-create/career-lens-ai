@@ -1,15 +1,11 @@
 """Rule-based analysis of job descriptions with optional text embeddings."""
 
+from __future__ import annotations
+
 import re
 from dataclasses import dataclass
+from typing import TYPE_CHECKING
 
-from app.ai.embedding_service import (
-    DocumentEmbeddingResult,
-    EmbeddingServiceError,
-    EmbeddingSettings,
-    generate_document_embedding,
-    get_embedding_settings,
-)
 from app.services.skill_extractor import (
     SkillMention,
     extract_skills,
@@ -18,17 +14,22 @@ from app.services.skill_extractor import (
 from app.services.text_chunker import MODEL_NAME
 from app.services.text_preprocessor import clean_resume_text
 
+if TYPE_CHECKING:
+    from app.ai.embedding_service import DocumentEmbeddingResult
+
 
 _REQUIRED_HEADING = re.compile(
     r"^(?:required(?:\s+(?:skills|qualifications|experience))?|"
-    r"minimum\s+qualifications?|requirements?|essential|mandatory|"
+    r"minimum\s+qualifications?|requirements?|essential(?:\s+skills?)?|"
+    r"mandatory(?:\s+skills?)?|"
     r"must[- ]have(?:\s+skills)?)\s*:?$",
     re.IGNORECASE,
 )
 _PREFERRED_HEADING = re.compile(
     r"^(?:preferred(?:\s+(?:skills|qualifications|experience))?|"
     r"nice\s+to\s+have|bonus|optional|added\s+advantage|desirable|"
-    r"plus(?:\s+skills?)?)\s*:?$",
+    r"plus(?:\s+skills?)?|bonus(?:\s+skills?)?|"
+    r"optional(?:\s+skills?)?|desirable(?:\s+skills?)?)\s*:?$",
     re.IGNORECASE,
 )
 _BULLET_PREFIX = re.compile(r"^\s*(?:[-*]|\d+[.)])\s+")
@@ -467,6 +468,16 @@ def analyze_job_description(
     job_title: str | None = None,
 ) -> JobAnalysisResult:
     """Analyze text without FastAPI and keep optional vectors in memory only."""
+    # Keep deterministic extraction/classification usable without importing
+    # heavy numerical/model dependencies. The embedding path is loaded only
+    # when full job analysis actually needs it.
+    from app.ai.embedding_service import (
+        EmbeddingServiceError,
+        EmbeddingSettings,
+        generate_document_embedding,
+        get_embedding_settings,
+    )
+
     cleaned_description = clean_resume_text(job_description)
     skill_result = extract_skills(cleaned_description)
     mentions = find_skill_mentions(cleaned_description)

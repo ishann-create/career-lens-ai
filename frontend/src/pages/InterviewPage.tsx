@@ -103,6 +103,12 @@ function InterviewPage() {
         </Alert>
       )}
       {interviewStatus === 'error' && interviewError && <Alert variant="error" title="Interview questions could not be generated">{interviewError}</Alert>}
+      {!canPractice && result.saved_analysis && interviewStatus !== 'generating' && (
+        <Alert variant="information" title="Use saved practice for this report">
+          This analysis is saved. Start a persistent interview from its report so questions and answers can be restored after refresh.
+          <Link className="ml-1 font-semibold underline underline-offset-2" to={`/history/${encodeURIComponent(result.saved_analysis.id)}`}>Open saved report</Link>
+        </Alert>
+      )}
       {!interviewInputAvailable && <Alert variant="warning" title="Original analysis inputs are unavailable">Run a new analysis to create an interview session.</Alert>}
 
       {canPractice && interviewView === 'summary' && interviewResponse ? (
@@ -137,7 +143,7 @@ function InterviewPage() {
           onSummary={() => setInterviewView('summary')}
           onRegenerate={handleRegenerate}
         />
-      ) : (
+      ) : result.saved_analysis ? null : (
         <InterviewSetup
           difficulty={interviewDifficulty}
           questionCount={interviewQuestionCount}

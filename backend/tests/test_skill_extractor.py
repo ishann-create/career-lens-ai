@@ -90,6 +90,13 @@ def test_extract_skills_examples(text: str, expected: list[str]):
     assert result["total_skills"] == len(expected)
 
 
+@pytest.mark.parametrize("heading", ["Required skills:", "Preferred skills:"])
+def test_standalone_r_is_recognized_inside_a_labeled_skill_list(heading: str):
+    result = extract_skills(f"{heading}\n- R\n- Python")
+
+    assert result["all_skills"] == ["Python", "R"]
+
+
 def test_skills_are_returned_in_all_categories():
     result = extract_skills("Python, React, FastAPI, PostgreSQL, AWS, Docker, Git")
 

@@ -27,7 +27,7 @@ those older status paragraphs are refreshed.
 | Interview | Provider state holds questions, difficulty, current index, written answers, practiced question IDs, revealed/viewed hints and sample answers, and generation state. | All practice data is lost on refresh. IDs are current response integers, not database UUIDs. |
 | Skill review | Reviewed gap IDs are held in React state. | Review marks disappear on refresh. |
 | Backend analysis | Resume parsing, skill extraction, matching, embeddings, recommendation generation, and interview generation run per request. `POST /api/v1/matches/analyze` can optionally save the server-generated result. | Unsaved analysis remains in memory; saved reports can be listed, retrieved, and deleted through the authenticated history API. |
-| Backend persistence | User/session repositories, resume/analysis repositories, the trusted-result snapshot mapper, atomic persistence service, and history/detail/deletion services exist. The match endpoint calls persistence only when `save_analysis=true`. ORM models also exist for recommendations and interviews. | Saved match reports support history reads and owner-scoped deletion. Saved recommendation workflows and persistent interview sessions are not implemented yet. |
+| Backend persistence | User/session repositories, resume/analysis repositories, trusted snapshot mapping, analysis history and deletion, recommendation persistence, and interview session/answer persistence are implemented. | Saved match reports and preparation records are owner scoped; see the Step 39 contracts below. |
 | Browser storage | The analysis flow uses React memory. Auth uses the HttpOnly session cookie and an in-memory CSRF token; analysis data is not put in localStorage/sessionStorage. | Refresh loses analysis state while the server session cookie may remain valid. |
 
 The match response (`MatchResponse` / frontend `MatchAnalysisResponse`) is richer
@@ -634,5 +634,39 @@ its report from server-side analysis in the save request and passes that result
 directly to the service; it never accepts client-submitted scores or snapshots.
 Keep rate limits, CSRF checks, and authenticated owner derivation at the API
 boundary. History listing, detail retrieval, and deletion are implemented as
-owner-scoped endpoints; saved recommendation and interview persistence remain
-future work.
+owner-scoped endpoints. Persistent recommendation and interview workflows are
+implemented in Step 39 below.
+
+## Step 39: persistent recommendations and interview practice
+
+Career guidance uses only the validated saved analysis snapshot. It contains the server-calculated score, required/preferred skill groups and gap metadata needed by the existing recommendation and question services. The original resume, extracted text, uploaded bytes, job description and embeddings are not required or retained for these operations. Unsupported snapshot versions return a controlled conflict instead of fabricated input.
+
+### Recommendation endpoints
+
+| Method and path | Behavior |
+| --- | --- |
+| `POST /api/v1/analyses/{analysis_id}/recommendations` | Generate and save a new immutable version. Returns 201. |
+| `GET /api/v1/analyses/{analysis_id}/recommendations` | List up to 50 newest versions without calling the model. |
+| `GET /api/v1/recommendations/{recommendation_id}` | Retrieve one owner-scoped version. |
+| `DELETE /api/v1/recommendations/{recommendation_id}` | Delete one version. Returns 204. |
+
+Stored JSONB content is validated against `RecommendationsResponse` on read. The source remains `ollama` or `rule_based_fallback`; fallback output is never presented as AI output. Regeneration creates another row, leaving previous versions intact. A failed persistence operation does not report a successful save.
+
+### Interview endpoints
+
+| Method and path | Behavior |
+| --- | --- |
+| `POST /api/v1/analyses/{analysis_id}/interview-sessions` | Generate once from saved analysis data, then save the session and ordered questions atomically. |
+| `GET /api/v1/analyses/{analysis_id}/interview-sessions` | List sessions for that report, newest first. |
+| `GET /api/v1/interview-sessions/{session_id}` | Restore saved questions and answer state without generation. |
+| `PATCH /api/v1/interview-sessions/{session_id}/questions/{question_id}` | Upsert answer and practice/reveal flags using the question UUID. |
+| `POST /api/v1/interview-sessions/{session_id}/resume` | Reopen a completed session without regenerating questions. |
+| `POST /api/v1/interview-sessions/{session_id}/complete` | Mark the session completed with a UTC timestamp. |
+| `DELETE /api/v1/interview-sessions/{session_id}` | Delete the session and its cascaded questions and answers. Returns 204. |
+| `GET /api/v1/preparation/recent` | Return a single owner-scoped dashboard summary. |
+
+All private reads return `Cache-Control: no-store`. Mutations require the existing authenticated CSRF and trusted-origin checks. The session is the only source of owner identity. Missing and non-owned IDs share the same 404 response. Database errors roll back and return a sanitized 503.
+
+Question rows are immutable after generation. Answer state is upserted by the question's shared primary key, preventing duplicate autosave rows. The current session model has no dedicated cursor or optimistic-version column. Resume therefore selects the first unpracticed question from persisted flags. A future schema revision is needed to retain an exact cursor when a user navigates without marking questions practiced or to reject stale concurrent edits instead of serializing updates with a row lock.
+
+Generated recommendations and written answers are personal data. The saved report screen explains that they remain until the user deletes them or the parent analysis. Analysis deletion cascades to recommendations and interview sessions.

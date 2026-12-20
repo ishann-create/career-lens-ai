@@ -1,4 +1,6 @@
 import { lazy, Suspense, useState } from 'react'
+import { PdfExportDialog } from '../features/pdf/PdfExportDialog'
+import type { PdfRecommendationOption } from '../features/pdf/pdfTypes'
 import { MatchBreakdown } from '../components/results/MatchBreakdown'
 import { MatchScoreChart } from '../components/results/MatchScoreChart'
 import { MetricInfo } from '../components/results/MetricInfo'
@@ -10,12 +12,15 @@ import { SkillSummary } from '../components/results/SkillSummary'
 import { SkillGapAnalysis } from '../components/results/SkillGapAnalysis'
 import { Card, CardContent } from '../components/ui'
 import { useAnalysis } from '../context/useAnalysis'
+import { Alert } from '../components/ui/Alert'
+import { Link } from 'react-router-dom'
 
 const SkillDistributionChart = lazy(() => import('../components/results/SkillDistributionChart').then((module) => ({ default: module.SkillDistributionChart })))
 
 function ResultsPage() {
-  const { result } = useAnalysis()
+  const { result, recommendationResult } = useAnalysis()
   const [activeSection, setActiveSection] = useState<'overview' | 'gaps'>('overview')
+  const [exportOpen, setExportOpen] = useState(false)
 
   if (!result) {
     return (
@@ -28,9 +33,21 @@ function ResultsPage() {
     )
   }
 
+  const recommendationOptions: PdfRecommendationOption[] = recommendationResult
+    ? [{
+        id: 'current-recommendations',
+        label: recommendationResult.recommendations.source === 'ollama' ? 'Latest · Ollama' : 'Latest · Rule-based',
+        recommendations: recommendationResult.recommendations,
+      }]
+    : []
+
   return (
     <section aria-labelledby="results-heading" className="grid gap-6">
-      <ResultsHeader result={result} />
+      <ResultsHeader result={result} onDownload={() => setExportOpen(true)} />
+      {result.saved_analysis && <Alert variant="success" title="Analysis saved to your history">
+        <span>This report is available with its original results.</span>{' '}
+        <Link to={`/history/${encodeURIComponent(result.saved_analysis.id)}`} className="font-semibold underline underline-offset-2">Open saved report</Link>
+      </Alert>}
       <nav aria-label="Analysis result sections" className="flex flex-wrap gap-2 border-b border-border pb-3">
         {[
           { value: 'overview' as const, label: 'Overview' },
@@ -74,6 +91,12 @@ function ResultsPage() {
           </ul>
         </Card>
       )}
+      {exportOpen && <PdfExportDialog
+        result={result}
+        analysisCreatedAt={result.saved_analysis?.created_at}
+        recommendationOptions={recommendationOptions}
+        onClose={() => setExportOpen(false)}
+      />}
     </section>
   )
 }

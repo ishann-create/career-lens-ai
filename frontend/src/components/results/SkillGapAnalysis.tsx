@@ -3,7 +3,7 @@ import { RotateCcw, Search, X } from 'lucide-react'
 import { Badge, Card, CardContent, CardHeader, ProgressBar } from '../ui'
 import { useAnalysis } from '../../context/useAnalysis'
 import { getCategoryCoverage, getSkillGaps, type GapRequirement, type SkillGapEntry } from '../../lib/skillGapUtils'
-import type { MatchAnalysisResponse } from '../../types/match'
+import type { MatchResultData } from '../../types/match'
 import { SkillGapCategoryCoverage } from './SkillGapCategoryCoverage'
 import { SkillGapItemCard } from './SkillGapItemCard'
 
@@ -48,7 +48,7 @@ function Count({ label, value, emphasized = false }: { label: string; value: num
   )
 }
 
-export function SkillGapAnalysis({ result }: { result: MatchAnalysisResponse }) {
+export function SkillGapAnalysis({ result }: { result: MatchResultData }) {
   const { available, gaps } = useMemo(() => getSkillGaps(result), [result])
   const { reviewedGapIds, setGapReviewed, resetReviewedGaps } = useAnalysis()
   const [activeFilter, setActiveFilter] = useState<GapFilter>('all')

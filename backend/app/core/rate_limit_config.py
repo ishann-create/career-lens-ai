@@ -33,6 +33,8 @@ class RateLimitSettings:
     csrf_ip_window: int
     resume_ip_max: int
     resume_ip_window: int
+    read_ip_max: int
+    read_ip_window: int
     recommendation_ip_max: int
     recommendation_ip_window: int
     interview_ip_max: int
@@ -110,6 +112,15 @@ class _RateLimitEnvironment(BaseSettings):
         le=86_400,
         validation_alias="RATE_LIMIT_RESUME_IP_WINDOW_SECONDS",
     )
+    read_ip_max: int = Field(
+        default=60, ge=1, le=10_000, validation_alias="RATE_LIMIT_READ_IP_MAX"
+    )
+    read_ip_window: int = Field(
+        default=60,
+        ge=1,
+        le=86_400,
+        validation_alias="RATE_LIMIT_READ_IP_WINDOW_SECONDS",
+    )
     recommendation_ip_max: int = Field(
         default=5,
         ge=1,
@@ -178,6 +189,8 @@ def get_rate_limit_settings() -> RateLimitSettings:
             csrf_ip_window=configured.csrf_ip_window,
             resume_ip_max=configured.resume_ip_max,
             resume_ip_window=configured.resume_ip_window,
+            read_ip_max=configured.read_ip_max,
+            read_ip_window=configured.read_ip_window,
             recommendation_ip_max=configured.recommendation_ip_max,
             recommendation_ip_window=configured.recommendation_ip_window,
             interview_ip_max=configured.interview_ip_max,

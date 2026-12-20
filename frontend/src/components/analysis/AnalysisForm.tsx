@@ -14,8 +14,10 @@ export function AnalysisForm() {
   const [file, setFile] = useState<File | null>(null)
   const [jobTitle, setJobTitle] = useState('')
   const [jobDescription, setJobDescription] = useState('')
+  const [saveAnalysis, setSaveAnalysis] = useState(false)
   const [errors, setErrors] = useState<AnalysisFormErrors>({})
   const inputRef = useRef<HTMLInputElement>(null)
+  const submitInFlight = useRef(false)
 
   useEffect(() => () => cancelAnalysis(), [cancelAnalysis])
 
@@ -32,7 +34,7 @@ export function AnalysisForm() {
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
-    if (isLoading) return
+    if (isLoading || submitInFlight.current) return
     const nextErrors = validateAnalysisForm(file, jobTitle, jobDescription)
     setErrors(nextErrors)
 
@@ -46,9 +48,14 @@ export function AnalysisForm() {
     }
 
     if (!file) return
-    const payload = createAnalysisPayload(file, jobTitle, jobDescription)
-    const succeeded = await analyze(payload)
-    if (succeeded) navigate('/results')
+    const payload = { ...createAnalysisPayload(file, jobTitle, jobDescription), save_analysis: saveAnalysis }
+    submitInFlight.current = true
+    try {
+      const succeeded = await analyze(payload)
+      if (succeeded) navigate('/results')
+    } finally {
+      submitInFlight.current = false
+    }
   }
 
   function handleClear() {
@@ -56,6 +63,7 @@ export function AnalysisForm() {
     setFile(null)
     setJobTitle('')
     setJobDescription('')
+    setSaveAnalysis(false)
     setErrors({})
     clearAnalysis()
     if (inputRef.current) inputRef.current.value = ''
@@ -92,6 +100,24 @@ export function AnalysisForm() {
           setErrors((current) => ({ ...current, job_description: undefined }))
         }}
       />
+
+      <fieldset className="rounded-control border border-border bg-subtle/40 p-4">
+        <legend className="px-1 text-sm font-semibold text-heading">Analysis history</legend>
+        <label htmlFor="save-analysis" className="flex min-h-11 cursor-pointer items-start gap-3 py-1">
+          <input
+            id="save-analysis"
+            type="checkbox"
+            checked={saveAnalysis}
+            onChange={(event) => setSaveAnalysis(event.currentTarget.checked)}
+            disabled={isLoading}
+            className="mt-1 size-4 shrink-0 accent-emerald-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+          />
+          <span className="text-sm font-medium text-heading">Save this analysis to my history</span>
+        </label>
+        <p className="ml-7 max-w-2xl text-xs leading-5 text-secondary">
+          When selected, CareerLens saves resume file metadata and the validated analysis results so you can reopen this report. The uploaded file, extracted resume text, and job description are not retained.
+        </p>
+      </fieldset>
 
       {isLoading && (
         <div className="flex items-start gap-3 rounded-control border border-border bg-subtle/60 px-4 py-3" role="status" aria-live="polite">

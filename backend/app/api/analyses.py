@@ -34,8 +34,8 @@ router = APIRouter(prefix="/api/v1/analyses", tags=["analyses"])
     "",
     response_model=AnalysisHistoryPage,
     dependencies=[
-        Depends(rate_limit_ip("resume_ip")),
-        Depends(rate_limit_authenticated_user("resume_ip")),
+        Depends(rate_limit_ip("read_ip")),
+        Depends(rate_limit_authenticated_user("read_ip")),
     ],
 )
 def list_analysis_history(
@@ -70,8 +70,8 @@ def list_analysis_history(
     "/{analysis_id}",
     response_model=SavedAnalysisDetail,
     dependencies=[
-        Depends(rate_limit_ip("resume_ip")),
-        Depends(rate_limit_authenticated_user("resume_ip")),
+        Depends(rate_limit_ip("read_ip")),
+        Depends(rate_limit_authenticated_user("read_ip")),
     ],
 )
 def retrieve_saved_analysis(

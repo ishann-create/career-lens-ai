@@ -55,6 +55,13 @@ the target database and is not inferred from the migration file.
 See the [persistent analysis history architecture](docs/analysis-history-design.md)
 for the current-state audit, opt-in save workflow, API contracts, ownership
 rules, and incremental implementation roadmap.
+See the [synthetic accuracy evaluation](docs/accuracy-evaluation.md) for the
+manually labeled benchmark and its limitations, the [defensive security
+review](docs/security-review.md) for source-level controls and deployment risks,
+and the [production readiness checklist](docs/production-readiness.md) for
+configuration and release gates.
+The cloud-specific deployment review is in
+[cloud deployment readiness](docs/cloud-deployment-readiness.md).
 
 ## Authentication and CSRF
 

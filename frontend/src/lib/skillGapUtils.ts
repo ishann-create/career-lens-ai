@@ -1,4 +1,4 @@
-import type { CategoryGap, MatchAnalysisResponse, SkillGapItem } from '../types/match'
+import type { CategoryGap, MatchResultData, SkillGapItem } from '../types/match'
 
 export type GapRequirement = 'required' | 'preferred' | 'unclear'
 
@@ -35,7 +35,7 @@ function metadataBySkill(items: SkillGapItem[] | undefined): Map<string, SkillGa
 }
 
 /** Build a stable gap list from the backend's classified missing-skill arrays. */
-export function getSkillGaps(result: MatchAnalysisResponse): { available: boolean; gaps: SkillGapEntry[] } {
+export function getSkillGaps(result: MatchResultData): { available: boolean; gaps: SkillGapEntry[] } {
   const required = result.missing_required_skills
   const preferred = result.missing_preferred_skills
   const unclear = result.missing_unclassified_skills
@@ -93,7 +93,7 @@ export interface CategoryCoverageRow {
 }
 
 /** Derive category coverage only from backend job-skill category totals. */
-export function getCategoryCoverage(result: MatchAnalysisResponse): CategoryCoverageRow[] | null {
+export function getCategoryCoverage(result: MatchResultData): CategoryCoverageRow[] | null {
   const categories = result.skill_gap_analysis?.category_analysis
   if (!categories || typeof categories !== 'object') return null
 

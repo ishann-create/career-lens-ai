@@ -1,0 +1,103 @@
+{
+  "dataset": {
+    "case_count": 31,
+    "case_ids": [
+      "FE-01",
+      "FE-02",
+      "FE-03",
+      "BE-01",
+      "BE-02",
+      "BE-03",
+      "FS-01",
+      "FS-02",
+      "FS-03",
+      "PY-01",
+      "PY-02",
+      "PY-03",
+      "DA-01",
+      "DA-02",
+      "DA-03",
+      "ML-01",
+      "ML-02",
+      "ML-03",
+      "DO-01",
+      "DO-02",
+      "DO-03",
+      "JA-01",
+      "JA-02",
+      "JA-03",
+      "MO-01",
+      "MO-02",
+      "MO-03",
+      "AL-01",
+      "AL-02",
+      "AL-03",
+      "AL-04"
+    ],
+    "source": "manually labeled synthetic fixtures"
+  },
+  "evaluations": {
+    "requirement_classification": {
+      "case_count": 31,
+      "exact_case_matches": 31,
+      "failed_cases": [],
+      "preferred": {
+        "f1": 1.0,
+        "false_negative": [],
+        "false_positive": [],
+        "precision": 1.0,
+        "recall": 1.0,
+        "true_positive": 51
+      },
+      "required": {
+        "f1": 1.0,
+        "false_negative": [],
+        "false_positive": [],
+        "precision": 1.0,
+        "recall": 1.0,
+        "true_positive": 97
+      },
+      "status": "measured"
+    },
+    "score_reliability": {
+      "all_checks_passed": true,
+      "checks": {
+        "maximum_components": true,
+        "no_components": true,
+        "required_only": true,
+        "zero_components": true
+      },
+      "notes": "Checks the production weighted-score helper; it does not measure embedding quality.",
+      "status": "measured"
+    },
+    "semantic_similarity": {
+      "reason": "The deterministic benchmark does not download or require an embedding model.",
+      "status": "not_evaluated"
+    },
+    "skill_extraction": {
+      "alias_cases_micro": {
+        "f1": 1.0,
+        "false_negative": [],
+        "false_positive": [],
+        "precision": 1.0,
+        "recall": 1.0,
+        "true_positive": 57
+      },
+      "case_count": 31,
+      "exact_case_matches": 31,
+      "failed_cases": [],
+      "micro": {
+        "f1": 1.0,
+        "false_negative": [],
+        "false_positive": [],
+        "precision": 1.0,
+        "recall": 1.0,
+        "true_positive": 141
+      },
+      "status": "measured"
+    }
+  },
+  "generated_at_utc": "2026-12-20T08:24:15.987156+00:00",
+  "limitations": [],
+  "report_version": 1
+}

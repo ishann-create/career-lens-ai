@@ -3,6 +3,7 @@ import axios from 'axios'
 import { analyzeMatch, MatchApiError } from '../api/matches'
 import { checkRecommendationHealth, generateCareerRecommendations, RecommendationApiError } from '../api/recommendations'
 import { generateInterviewQuestions, InterviewApiError } from '../api/interviews'
+import { generateSavedRecommendations } from '../api/savedGuidance'
 import type { AnalysisFormErrors, AnalysisSubmissionPayload } from '../types/analysis'
 import type { MatchAnalysisResponse } from '../types/match'
 import type { RecommendationAnalysisResponse, RecommendationGenerationStatus, RecommendationHealth } from '../types/recommendations'
@@ -232,15 +233,21 @@ export function AnalysisProvider({ children }: { children: ReactNode }) {
 
       if (currentRequestId !== recommendationRequestId.current || resultRef.current !== analysisAtRequest) return false
       setRecommendationStatus('generating')
-      const response = await generateCareerRecommendations(payload, controller.signal)
+      const savedAnalysisId = analysisAtRequest.saved_analysis?.id
+      const response = savedAnalysisId
+        ? await generateSavedRecommendations(savedAnalysisId, controller.signal)
+        : await generateCareerRecommendations(payload, controller.signal)
       if (currentRequestId !== recommendationRequestId.current || resultRef.current !== analysisAtRequest) return false
-      setRecommendationResult(response)
-      const hasCoreGuidance = response.recommendations.career_assessment.trim().length > 0
-        && response.recommendations.resume_improvements.length > 0
-        && response.recommendations.project_ideas.length > 0
+      const analysisResponse = 'match_report' in response
+        ? response
+        : { match_report: analysisAtRequest, recommendations: response.recommendations, warnings: response.warnings }
+      setRecommendationResult(analysisResponse)
+      const hasCoreGuidance = analysisResponse.recommendations.career_assessment.trim().length > 0
+        && analysisResponse.recommendations.resume_improvements.length > 0
+        && analysisResponse.recommendations.project_ideas.length > 0
       setRecommendationStatus(!hasCoreGuidance
         ? 'partial'
-        : response.recommendations.source === 'ollama' ? 'success' : 'fallback')
+        : analysisResponse.recommendations.source === 'ollama' ? 'success' : 'fallback')
       return true
     } catch (requestError: unknown) {
       if (currentRequestId !== recommendationRequestId.current) return false

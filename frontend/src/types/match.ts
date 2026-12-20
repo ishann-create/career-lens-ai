@@ -55,9 +55,8 @@ export interface SkillGapAnalysis {
   limitations: string[]
 }
 
-/** Mirrors the backend MatchResponse Pydantic model. Scores keep backend scales. */
-export interface MatchAnalysisResponse {
-  filename: string
+/** Immutable result fields shared by live and saved analysis views. */
+export interface MatchResultData {
   job_title: string | null
   overall_score: number | null
   score_status: string
@@ -85,4 +84,13 @@ export interface MatchAnalysisResponse {
   warnings: string[]
   disclaimer: string
   skill_gap_analysis: SkillGapAnalysis
+}
+
+/** Mirrors the backend live MatchAnalysisResponse, including its filename. */
+export interface MatchAnalysisResponse extends MatchResultData {
+  filename: string
+  saved_analysis?: {
+    id: string
+    created_at: string
+  } | null
 }

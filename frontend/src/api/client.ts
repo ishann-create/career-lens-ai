@@ -1,4 +1,5 @@
 import axios from 'axios'
+import type { AxiosRequestConfig, AxiosResponse } from 'axios'
 
 const DEFAULT_API_BASE_URL = 'http://localhost:8000'
 const DEFAULT_REQUEST_TIMEOUT_MS = 120_000
@@ -8,6 +9,38 @@ const LOCAL_LOOPBACK_HOSTS = new Set(['localhost', '127.0.0.1'])
 let inMemoryCsrfToken: string | null = null
 let sessionExpiredHandler: (() => void) | null = null
 let csrfRejectedHandler: (() => void) | null = null
+const pendingGetRequests = new Map<string, Promise<AxiosResponse<unknown>>>()
+const requestCooldowns = new Map<string, number>()
+
+function retryAfterMilliseconds(value: unknown): number {
+  if (typeof value === 'number' || (typeof value === 'string' && /^\d+$/.test(value.trim()))) {
+    const seconds = Number(value)
+    return Number.isSafeInteger(seconds) && seconds > 0 ? Math.min(seconds, 86_400) * 1000 : 0
+  }
+  if (typeof value === 'string') {
+    const time = Date.parse(value)
+    return Number.isFinite(time) ? Math.max(0, Math.min(time - Date.now(), 86_400_000)) : 0
+  }
+  return 0
+}
+
+/** Share identical in-flight reads (including Strict Mode's development remount). */
+export function apiGet<T>(url: string, config: AxiosRequestConfig = {}): Promise<AxiosResponse<T>> {
+  const requestKey = `${inMemoryCsrfToken ?? 'anonymous'}:${apiClient.getUri({ ...config, method: 'get', url })}`
+  const existing = pendingGetRequests.get(requestKey)
+  if (existing) return existing as Promise<AxiosResponse<T>>
+
+  // Effect callers still use AbortSignal to ignore stale results. The shared
+  // transport is intentionally not tied to one component's cleanup signal.
+  const sharedConfig = { ...config }
+  delete sharedConfig.signal
+  const request = apiClient.get<T>(url, sharedConfig)
+  pendingGetRequests.set(requestKey, request as Promise<AxiosResponse<unknown>>)
+  void request.finally(() => {
+    if (pendingGetRequests.get(requestKey) === request) pendingGetRequests.delete(requestKey)
+  }).catch(() => undefined)
+  return request
+}
 
 /** Register the UI cleanup callback used when a protected API returns 401. */
 export function setSessionExpiredHandler(handler: (() => void) | null): () => void {
@@ -36,11 +69,11 @@ export function getRateLimitMessage(retryAfter: unknown): string {
     return 'Too many requests. Please try again later.'
   }
 
-  const seconds = Number(retryAfter)
-  if (!Number.isSafeInteger(seconds) || seconds <= 0) {
+  const milliseconds = retryAfterMilliseconds(retryAfter)
+  if (milliseconds <= 0) {
     return 'Too many requests. Please try again later.'
   }
-  const boundedSeconds = Math.min(seconds, 86_400)
+  const boundedSeconds = Math.max(1, Math.ceil(milliseconds / 1000))
   const unit = boundedSeconds === 1 ? 'second' : 'seconds'
   return `Too many requests. Please try again in ${boundedSeconds} ${unit}.`
 }
@@ -92,6 +125,19 @@ export const apiClient = axios.create({
 })
 
 apiClient.interceptors.request.use((config) => {
+  const key = `${inMemoryCsrfToken ?? 'anonymous'}:${config.method?.toLowerCase() ?? 'get'}:${apiClient.getUri(config)}`
+  const cooldownUntil = requestCooldowns.get(key)
+  if (cooldownUntil && cooldownUntil > Date.now()) {
+    const retryAfter = Math.max(1, Math.ceil((cooldownUntil - Date.now()) / 1000))
+    throw new axios.AxiosError('Request is cooling down after rate limiting.', 'ERR_RATE_LIMIT_COOLDOWN', config, undefined, {
+      status: 429,
+      statusText: 'Too Many Requests',
+      headers: { 'retry-after': String(retryAfter) },
+      config,
+      data: { detail: 'Too many requests. Please try again later.' },
+    })
+  }
+  if (cooldownUntil) requestCooldowns.delete(key)
   const method = config.method?.toLowerCase()
   if (inMemoryCsrfToken && ['post', 'put', 'patch', 'delete'].includes(method ?? '')) {
     config.headers.set(CSRF_HEADER_NAME, inMemoryCsrfToken)
@@ -102,6 +148,20 @@ apiClient.interceptors.request.use((config) => {
 apiClient.interceptors.response.use(
   (response) => response,
   (error: unknown) => {
+    if (axios.isAxiosError(error) && error.code !== 'ERR_RATE_LIMIT_COOLDOWN' && error.response?.status === 429 && error.config) {
+      const duration = retryAfterMilliseconds(error.response.headers['retry-after'])
+      if (duration > 0) {
+        const now = Date.now()
+        for (const [key, expiresAt] of requestCooldowns) {
+          if (expiresAt <= now) requestCooldowns.delete(key)
+        }
+        if (requestCooldowns.size >= 200) requestCooldowns.clear()
+        requestCooldowns.set(
+          `${inMemoryCsrfToken ?? 'anonymous'}:${error.config.method?.toLowerCase() ?? 'get'}:${apiClient.getUri(error.config)}`,
+          now + duration,
+        )
+      }
+    }
     if (
       axios.isAxiosError(error)
       && error.response?.status === 403

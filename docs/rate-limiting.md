@@ -18,12 +18,15 @@ not distributed or production-ready protection.
 | `POST /api/v1/matches/analyze` | 10 per IP / 60 seconds | Resume matching and embedding work |
 | `POST /api/v1/recommendations/analyze` | 10 resume analyses and 5 recommendation generations per IP / 60 seconds | Shared resume analysis plus local AI recommendation work |
 | `POST /api/v1/interviews/generate` | 10 resume analyses and 5 interview generations per IP / 60 seconds | Shared resume analysis plus question generation |
+| Authenticated history and saved-guidance GET routes | 60 per IP and account / 60 seconds | Ordinary read traffic, independent from resume and AI-generation budgets |
 
 Authenticated workspace analysis routes also apply an account-scoped bucket
 with the corresponding configured policy limit and window. The account
 identity is the authenticated user's UUID passed through the same HMAC keying
 function; raw user IDs are not stored in limiter keys. IP budgets remain in
-place, so rotating IP addresses does not bypass the account budget.
+place, so rotating IP addresses does not bypass the account budget. Read-only
+history and saved-guidance requests use their own read budget, so routine page
+loads do not consume resume-analysis or AI-generation quotas.
 
 All limits use the actual ASGI socket peer address. `X-Forwarded-For` and
 `X-Real-IP` are ignored. IP addresses are normalized, and stored identity keys
@@ -50,8 +53,9 @@ An exceeded limit returns HTTP 429 with the generic body:
 
 Responses include a positive integer `Retry-After` in seconds and
 `Cache-Control: no-store`. CORS exposes `Retry-After` only to configured
-origins. The React API services display a friendly wait message when the
-header is a valid positive integer. They do not automatically retry requests.
+origins. The React API services display a friendly wait message and hold an
+identical request locally until the advertised cooldown ends. They do not
+automatically retry requests; users may retry after the cooldown.
 OPTIONS preflight and health routes are not rate-limited.
 
 ## Configuration
@@ -70,6 +74,7 @@ identity capacity must be between 100 and 1,000,000.
 | `RATE_LIMIT_RESUME_IP_MAX` / `RATE_LIMIT_RESUME_IP_WINDOW_SECONDS` | `10` / `60` |
 | `RATE_LIMIT_RECOMMENDATION_IP_MAX` / `RATE_LIMIT_RECOMMENDATION_IP_WINDOW_SECONDS` | `5` / `60` |
 | `RATE_LIMIT_INTERVIEW_IP_MAX` / `RATE_LIMIT_INTERVIEW_IP_WINDOW_SECONDS` | `5` / `60` |
+| `RATE_LIMIT_READ_IP_MAX` / `RATE_LIMIT_READ_IP_WINDOW_SECONDS` | `60` / `60` |
 
 `RATE_LIMIT_HASH_KEY` is optional. If supplied, it must be unpadded Base64URL
 encoding of at least 32 random bytes. Generate one in PowerShell with:

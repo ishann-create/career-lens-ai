@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react'
 import { Check, Search, X } from 'lucide-react'
 import { Badge, Card, CardContent, CardHeader } from '../ui'
 import { buildSkillComparisonRows, countSkillFilter, filterSkills, type SkillFilter } from '../../lib/resultsUtils'
-import type { MatchAnalysisResponse } from '../../types/match'
+import type { MatchResultData } from '../../types/match'
 import { SkillStatusBadge } from './SkillStatusBadge'
 
 const filters: { value: SkillFilter; label: string }[] = [
@@ -12,7 +12,7 @@ const filters: { value: SkillFilter; label: string }[] = [
   { value: 'preferred-gaps', label: 'Preferred gaps' },
 ]
 
-export function SkillComparison({ result }: { result: MatchAnalysisResponse }) {
+export function SkillComparison({ result }: { result: MatchResultData }) {
   const [activeFilter, setActiveFilter] = useState<SkillFilter>('all')
   const [query, setQuery] = useState('')
   const rows = useMemo(() => buildSkillComparisonRows(result), [result])

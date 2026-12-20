@@ -275,6 +275,8 @@ def auth_api_integration_context(
         csrf_ip_window=60,
         resume_ip_max=100,
         resume_ip_window=60,
+        read_ip_max=100,
+        read_ip_window=60,
         recommendation_ip_max=100,
         recommendation_ip_window=60,
         interview_ip_max=100,

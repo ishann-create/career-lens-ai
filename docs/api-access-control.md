@@ -197,6 +197,11 @@ login keep their existing IP/account controls. The current limiter is
 in-memory and process-local; it does not coordinate across workers or survive
 restarts. See [rate-limiting.md](rate-limiting.md) before deployment.
 
+Read-only saved-analysis, recommendation and interview-session requests use a
+separate `read_ip` budget. Opening history or a saved report therefore does not
+consume the resume-analysis quota or the AI generation quotas. Mutations and
+expensive generation routes retain their existing protections.
+
 ## Frontend flow
 
 On workspace entry, the frontend calls `GET /api/v1/auth/me`. A successful
@@ -242,4 +247,10 @@ regression coverage for private history access and future management APIs.
 - Protect operational diagnostics and logs.
 - The match endpoint's optional save is not idempotent yet; repeated explicit
   saves can create separate history records.
-- Frontend history and deletion screens are not implemented yet.
+- Frontend history and deletion screens are available for authenticated users.
+
+## Saved recommendations and interview sessions
+
+Saved preparation endpoints use the active user's database-backed session cookie. Mutations require the configured CSRF cookie/header pair and a trusted origin. The owner ID is never accepted from a request. Analysis, recommendation, interview-session and question operations are constrained to the current user. Private responses use `Cache-Control: no-store`.
+
+Recommendation generation is `POST /api/v1/analyses/{analysis_id}/recommendations`; each successful save creates a new version. Listing and retrieval do not invoke Ollama. Interview generation is `POST /api/v1/analyses/{analysis_id}/interview-sessions` with JSON such as `{"difficulty":"intermediate","question_count":3,"include_answers":true}`. Answers are saved with `PATCH /api/v1/interview-sessions/{session_id}/questions/{question_id}` using the returned question UUID. Database failures use sanitized 503 responses, while missing and non-owned identifiers use equivalent 404 responses.
