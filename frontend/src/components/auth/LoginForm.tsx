@@ -1,9 +1,9 @@
 import { zodResolver } from '@hookform/resolvers/zod'
 import { ArrowRight } from 'lucide-react'
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useForm } from 'react-hook-form'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
-import { AuthenticationApiError } from '../../api/auth'
+import { AuthenticationApiError, getAuthenticationCsrfToken } from '../../api/auth'
 import { useAuth } from '../../context/useAuth'
 import { loginSchema } from '../../lib/authValidation'
 import type { LoginFormValues } from '../../types/auth'
@@ -12,9 +12,23 @@ import { Alert } from '../ui/Alert'
 import { Input } from '../ui/Input'
 import { PasswordInput } from './PasswordInput'
 
+function SlowSignInNotice() {
+  const [visible, setVisible] = useState(false)
+  useEffect(() => {
+    const timer = window.setTimeout(() => setVisible(true), 4000)
+    return () => window.clearTimeout(timer)
+  }, [])
+
+  return visible ? (
+    <p role="status" className="text-sm text-secondary">
+      Still signing in. The server may take about a minute to wake up after inactivity.
+    </p>
+  ) : null
+}
+
 export function LoginForm() {
   const [submitError, setSubmitError] = useState<string | null>(null)
-  const { login, operation, error: authError, clearError } = useAuth()
+  const { login, status, operation, error: authError, clearError } = useAuth()
   const navigate = useNavigate()
   const location = useLocation()
   const {
@@ -29,6 +43,12 @@ export function LoginForm() {
     shouldFocusError: true,
     defaultValues: { email: '', password: '' },
   })
+
+  useEffect(() => {
+    if (status !== 'unauthenticated') return
+    // Login still requests a valid token if this prefetch fails or expires.
+    void getAuthenticationCsrfToken().catch(() => undefined)
+  }, [status])
 
   async function onValidSubmit(values: LoginFormValues) {
     setSubmitError(null)
@@ -116,6 +136,7 @@ export function LoginForm() {
       >
         {operation === 'login' ? 'Signing in…' : 'Sign in'}
       </Button>
+      {isSubmitting && <SlowSignInNotice />}
 
       <p className="text-center text-sm text-[#52525b]">
         New to CareerLens AI?{' '}

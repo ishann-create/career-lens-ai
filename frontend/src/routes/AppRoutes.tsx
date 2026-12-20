@@ -3,11 +3,11 @@ import { BrowserRouter, Route, Routes, useLocation } from 'react-router-dom'
 import { WorkspaceLayout } from '../components/layout/WorkspaceLayout'
 import { AuthProvider } from '../context/AuthContext'
 import { AnalysisProvider } from '../context/AnalysisContext'
+import LandingPage from '../pages/LandingPage'
 
 const AnalyzePage = lazy(() => import('../pages/AnalyzePage'))
 const DesignSystemPage = lazy(() => import('../pages/DesignSystemPage'))
 const InterviewPage = lazy(() => import('../pages/InterviewPage'))
-const LandingPage = lazy(() => import('../pages/LandingPage'))
 const LoginPage = lazy(() => import('../pages/LoginPage'))
 const NotFoundPage = lazy(() => import('../pages/NotFoundPage'))
 const RecommendationsPage = lazy(() => import('../pages/RecommendationsPage'))

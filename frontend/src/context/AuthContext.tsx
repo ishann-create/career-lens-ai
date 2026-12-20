@@ -84,9 +84,7 @@ export function AuthProvider({ children }: AuthProviderProps) {
       }
       updateUser(currentUser)
       setError(null)
-      try {
-        await getAuthenticationCsrfToken()
-      } catch {
+      void getAuthenticationCsrfToken().catch(() => {
         if (
           mountedRef.current
           && refreshId === refreshGeneration.current
@@ -94,7 +92,7 @@ export function AuthProvider({ children }: AuthProviderProps) {
         ) {
           setError('You are signed in, but security checks could not be refreshed. Retry your next action.')
         }
-      }
+      })
       if (
         mountedRef.current
         && refreshId === refreshGeneration.current
@@ -144,9 +142,9 @@ export function AuthProvider({ children }: AuthProviderProps) {
     const authId = ++authGeneration.current
     const sessionWasStillChecking = status === 'checking'
     try {
-      // Start with a fresh anonymous token, then rotate again after login.
+      // Reuse a valid anonymous token prepared by the sign-in form.
       invalidateCurrentUserRequest()
-      clearAuthenticationCsrfToken()
+      if (status !== 'unauthenticated') clearAuthenticationCsrfToken()
       const signedInUser = await loginAccount(request)
       if (!mountedRef.current || authId !== authGeneration.current) {
         throw new AuthenticationApiError(
@@ -160,14 +158,12 @@ export function AuthProvider({ children }: AuthProviderProps) {
       setStatus('authenticated')
       setError(null)
 
-      try {
-        // The backend now signs CSRF tokens for this authenticated session.
-        await getAuthenticationCsrfToken()
-      } catch {
+      // Share the new session token request with subsequent writes.
+      void getAuthenticationCsrfToken().catch(() => {
         if (mountedRef.current && authId === authGeneration.current) {
           setError('You are signed in, but security checks could not be refreshed. Retry your next action.')
         }
-      }
+      })
     } catch (requestError: unknown) {
       const authError = mapAuthenticationError(requestError)
       if (mountedRef.current && authId === authGeneration.current) {

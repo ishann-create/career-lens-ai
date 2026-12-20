@@ -96,8 +96,6 @@ export function Navbar() {
                 {operation === 'logout' ? 'Signing out…' : 'Sign out'}
               </Button>
             </>
-          ) : status === 'checking' ? (
-            <span role="status" className="px-3 py-3 text-sm text-muted">Checking session…</span>
           ) : status === 'unavailable' ? (
             <div className="flex flex-col gap-2 md:flex-row md:items-center">
               <span role="status" className="px-3 py-2 text-xs text-secondary">
