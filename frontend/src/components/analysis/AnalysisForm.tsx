@@ -4,6 +4,7 @@ import { Alert, Button, Spinner } from '../ui'
 import { createAnalysisPayload, validateAnalysisForm, validateResumeFiles } from '../../lib/analysisValidation'
 import type { AnalysisFormErrors } from '../../types/analysis'
 import { useAnalysis } from '../../context/useAnalysis'
+import { JobFinder } from './JobFinder'
 import { JobDetailsForm } from './JobDetailsForm'
 import { ResumeDropzone } from './ResumeDropzone'
 
@@ -74,7 +75,7 @@ export function AnalysisForm() {
       <section aria-labelledby="upload-resume-heading" className="grid gap-4">
         <div>
           <h2 id="upload-resume-heading" className="text-base font-semibold text-heading">Upload resume</h2>
-          <p className="mt-1 text-sm text-secondary">Choose the resume you would like to use for this comparison.</p>
+          <p className="mt-1 text-sm text-secondary">Upload a resume to find openings or compare a job you already have.</p>
         </div>
         <ResumeDropzone file={file} error={errors.file ?? fieldErrors.file} inputRef={inputRef} disabled={isLoading} onFilesSelected={handleFilesSelected} onRemove={() => {
           clearRequestError()
@@ -83,6 +84,15 @@ export function AnalysisForm() {
           if (inputRef.current) inputRef.current.value = ''
         }} />
       </section>
+
+      {file && <JobFinder key={file.name + file.lastModified + file.size} file={file} disabled={isLoading}
+        select={(title, description) => {
+          setJobTitle(title)
+          setJobDescription(description)
+          clearRequestError()
+          setErrors({})
+          document.getElementById('job-description')?.focus()
+        }} />}
 
       <JobDetailsForm
         jobTitle={jobTitle}

@@ -13,6 +13,7 @@ from app.schemas.match import (
     MatchAnalysisResponse,
     SavedAnalysisMetadata,
 )
+from app.services.job_search import BOARDS, search_jobs
 from app.services.matching_engine import analyze_resume_job_match
 from app.services.skill_gap_analyzer import analyze_skill_gaps
 from app.services.resume_parser import ResumeParsingError
@@ -158,3 +159,27 @@ async def analyze_match(
         }
     )
 
+
+@router.post(
+    "/jobs",
+    dependencies=[
+        Depends(require_authenticated_csrf),
+        Depends(rate_limit_ip("resume_ip")),
+        Depends(rate_limit_authenticated_user("resume_ip")),
+    ],
+)
+async def find_jobs(
+    file: Annotated[UploadFile, File()],
+    location: Annotated[str, Form(max_length=100)] = "",
+):
+    """Rank open positions by shared skills without saving the resume."""
+    try:
+        resume = await process_resume_upload(file)
+    except ResumeUploadError as error:
+        raise HTTPException(status_code=error.status_code, detail=str(error)) from error
+    except ResumeParsingError as error:
+        raise HTTPException(status_code=400, detail=str(error)) from error
+    result = await run_in_threadpool(search_jobs, resume.cleaned_text, location)
+    if result["unavailable"] and not result["items"] and len(result["unavailable"]) == len(BOARDS):
+        raise HTTPException(status_code=503, detail="Job boards unavailable. Try again later.")
+    return result

@@ -112,6 +112,37 @@ export function InterviewPractice({
             {question.skill && <p className="mt-3 text-xs text-secondary">Skill status: {skillStatusLabel(question.skill_status)}</p>}
           </CardHeader>
           <CardContent className="grid gap-5">
+            {(question.hint.trim() || (includeAnswers && question.sample_answer?.trim())) && (
+              <div className="grid gap-3 border-t border-border pt-4">
+                {question.hint.trim() && (
+                  <div>
+                    <button type="button" aria-expanded={hintVisible} aria-controls={hintId} disabled={busy} onClick={() => onHintToggle(question.id)} className="min-h-10 rounded-control border border-border bg-subtle px-4 text-sm font-medium text-accent hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent">
+                      {hintVisible ? 'Hide hint' : 'Show hint'}
+                    </button>
+                    {hintVisible && <p id={hintId} className="mt-1 break-words rounded-control bg-subtle/60 px-3.5 py-3 text-sm leading-6 text-secondary">{question.hint}</p>}
+                  </div>
+                )}
+                {includeAnswers && question.sample_answer?.trim() && (
+                  <div>
+                    <button type="button" aria-expanded={answerVisible} aria-controls={sampleAnswerId} disabled={busy} onClick={() => onSampleAnswerToggle(question.id)} className="min-h-10 rounded-control border border-border bg-subtle px-4 text-sm font-medium text-accent hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent">
+                      {answerVisible ? 'Hide sample answer' : 'Show sample answer'}
+                    </button>
+                    {answerVisible && (
+                      <div id={sampleAnswerId} className="mt-1 rounded-control border border-border bg-subtle/40 p-3.5">
+                        <pre className="max-h-80 overflow-x-auto whitespace-pre-wrap break-words font-sans text-sm leading-6 text-secondary">{question.sample_answer}</pre>
+                        <p className="mt-3 text-xs leading-5 text-muted">{response.source !== 'rule_based_fallback' ? 'AI-generated sample answers may contain mistakes. Review them before relying on them.' : 'These deterministic sample answers are examples. Adapt them to your own understanding.'}</p>
+                      </div>
+                    )}
+                  </div>
+                )}
+              </div>
+            )}
+
+            {(!includeAnswers || !question.sample_answer?.trim()) && (
+              <p className="text-sm text-secondary">{includeAnswers
+                ? 'No sample answer was returned for this question. Try the hint or generate a new set.'
+                : 'To see examples, start a new interview with “Include sample answers” selected.'}</p>
+            )}
             <div className="grid gap-2">
               <label htmlFor={`interview-answer-${question.id}`} className="text-sm font-medium text-heading">Your answer</label>
               <textarea
@@ -132,32 +163,6 @@ export function InterviewPractice({
               <input type="checkbox" checked={isPracticed} disabled={busy} onChange={(event) => onPracticedChange(question.id, event.currentTarget.checked)} className="size-4 rounded border-border accent-emerald-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent" />
               Mark this question as practiced
             </label>
-
-            {(question.hint.trim() || (includeAnswers && question.sample_answer?.trim())) && (
-              <div className="grid gap-3 border-t border-border pt-4">
-                {question.hint.trim() && (
-                  <div>
-                    <button type="button" aria-expanded={hintVisible} aria-controls={hintId} disabled={busy} onClick={() => onHintToggle(question.id)} className="min-h-10 rounded-control text-sm font-medium text-accent hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent">
-                      {hintVisible ? 'Hide hint' : 'Show hint'}
-                    </button>
-                    {hintVisible && <p id={hintId} className="mt-1 break-words rounded-control bg-subtle/60 px-3.5 py-3 text-sm leading-6 text-secondary">{question.hint}</p>}
-                  </div>
-                )}
-                {includeAnswers && question.sample_answer?.trim() && (
-                  <div>
-                    <button type="button" aria-expanded={answerVisible} aria-controls={sampleAnswerId} disabled={busy} onClick={() => onSampleAnswerToggle(question.id)} className="min-h-10 rounded-control text-sm font-medium text-accent hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent">
-                      {answerVisible ? 'Hide sample answer' : 'Reveal sample answer'}
-                    </button>
-                    {answerVisible && (
-                      <div id={sampleAnswerId} className="mt-1 rounded-control border border-border bg-subtle/40 p-3.5">
-                        <pre className="max-h-80 overflow-x-auto whitespace-pre-wrap break-words font-sans text-sm leading-6 text-secondary">{question.sample_answer}</pre>
-                        <p className="mt-3 text-xs leading-5 text-muted">{response.source !== 'rule_based_fallback' ? 'AI-generated sample answers may contain mistakes. Review them before relying on them.' : 'These deterministic sample answers are examples. Adapt them to your own understanding.'}</p>
-                      </div>
-                    )}
-                  </div>
-                )}
-              </div>
-            )}
 
             <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border pt-4">
               <Button variant="outline" disabled={busy || currentIndex === 0} onClick={() => onIndexChange(currentIndex - 1)} icon={<ArrowLeft aria-hidden="true" className="size-4" />}>Previous</Button>

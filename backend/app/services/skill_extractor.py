@@ -246,8 +246,8 @@ def find_skill_mentions(text: str) -> list[SkillMention]:
         return []
 
     # Mask emails first so their domain portion is not mistaken for a URL.
-    searchable_text = _EMAIL_PATTERN.sub(" ", text)
-    searchable_text = _URL_PATTERN.sub(" ", searchable_text)
+    searchable_text = _EMAIL_PATTERN.sub(lambda m: " " * len(m.group()), text)
+    searchable_text = _URL_PATTERN.sub(lambda m: " " * len(m.group()), searchable_text)
     dictionary_path = SKILL_DICTIONARY_PATH.resolve()
 
     candidates: list[tuple[int, int, str, str]] = []

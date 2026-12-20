@@ -286,35 +286,39 @@ def classify_skill_requirements(
     for raw_line in cleaned_description.splitlines(keepends=True):
         line = raw_line.rstrip("\r\n")
         stripped_line = line.strip()
-        heading_required = _REQUIRED_HEADING.match(stripped_line)
-        heading_preferred = _PREFERRED_HEADING.match(stripped_line)
-        if heading_required:
+        # Match rendered headings and Markdown without changing mention offsets.
+        heading = re.sub(r"^#{1,6}\s+", "", stripped_line).strip("*_: ")
+        if _REQUIRED_HEADING.fullmatch(heading):
             section_kind = "required"
-        elif heading_preferred:
+        elif _PREFERRED_HEADING.fullmatch(heading):
             section_kind = "preferred"
-        elif not stripped_line:
-            pass
-        elif _BULLET_PREFIX.match(line):
-            for mention in mentions_by_line.get(offset, []):
-                kind = _classify_mention(
-                    line,
-                    mention,
-                    mentions_by_line.get(offset, []),
-                    offset,
-                    section_kind,
+        elif stripped_line:
+            row = mentions_by_line.get(offset, [])
+            # A copied list can lose its bullets. Only carry the section
+            # through rows made of skills and separators, never unrelated prose.
+            residue = line
+            for item in sorted(row, key=lambda m: m.start, reverse=True):
+                residue = residue[:item.start-offset] + residue[item.end-offset:]
+            plain_list = row and re.fullmatch(
+                r"(?:[\s,;/|&+.*()–—-]|\band\b|\bor\b)*", residue, re.I
+            )
+            # An unknown technology between two known ones must not end a list.
+            # Keep short labels only, stopping at unrelated headings or prose.
+            unknown_label = (
+                not row and len(heading.split()) <= 5
+                and not stripped_line.endswith(":")
+                and re.fullmatch(r"[\w+#/& -]+", heading)
+                and not re.search(
+                    r"\b(?:responsibilities|duties|about|benefits|perks|role|team|"
+                    r"qualifications|salary|compensation|location|company|apply|"
+                    r"overview|description|culture|tasks|stack|offer|who|what)\b",
+                    heading, re.I,
                 )
-                if kind:
-                    observed_kinds[mention.name].add(kind)
-        else:
-            section_kind = None
-            for mention in mentions_by_line.get(offset, []):
-                kind = _classify_mention(
-                    line,
-                    mention,
-                    mentions_by_line.get(offset, []),
-                    offset,
-                    None,
-                )
+            )
+            if not (_BULLET_PREFIX.match(line) or plain_list or unknown_label):
+                section_kind = None
+            for mention in row:
+                kind = _classify_mention(line, mention, row, offset, section_kind)
                 if kind:
                     observed_kinds[mention.name].add(kind)
         offset += len(raw_line)
