@@ -61,3 +61,20 @@ def test_stored_recommendation_rejects_unsupported_content_version():
     row.content_version = 2
     with pytest.raises(StoredGuidanceInvalid):
         _recommendation_dto(row)
+
+
+def test_stored_groq_recommendation_provenance_round_trips():
+    content = _recommendation().model_copy(update={"available": True, "source": "groq"})
+    row = _row(content.model_dump(mode="json"), source="groq")
+    assert _recommendation_dto(row).recommendations.source == "groq"
+    assert _recommendation_dto(row).recommendations.available is True
+
+
+def test_database_provenance_constraints_allow_groq_without_dropping_existing_sources():
+    from app.models import InterviewSession, Recommendation
+
+    recommendation_checks = " ".join(str(item.sqltext) for item in Recommendation.__table__.constraints if hasattr(item, "sqltext"))
+    interview_checks = " ".join(str(item.sqltext) for item in InterviewSession.__table__.constraints if hasattr(item, "sqltext"))
+    for source in ("ollama", "groq", "rule_based_fallback"):
+        assert source in recommendation_checks
+        assert source in interview_checks

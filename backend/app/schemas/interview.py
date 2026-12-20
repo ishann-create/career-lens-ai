@@ -84,7 +84,7 @@ class InterviewResponse(BaseModel):
     requested_questions: int = Field(ge=1, le=5)
     total_questions: int = Field(ge=0, le=5)
     available: bool
-    source: Literal["ollama", "rule_based_fallback"]
+    source: Literal["ollama", "groq", "rule_based_fallback"]
     model: str
     questions: list[InterviewQuestion] = Field(max_length=5)
     generation_time_seconds: float | None

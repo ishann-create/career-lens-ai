@@ -64,8 +64,8 @@ function isProjectIdea(value: unknown): boolean {
 function isCareerRecommendations(value: unknown): boolean {
   return isRecord(value)
     && typeof value.available === 'boolean'
-    && (value.source === 'ollama' || value.source === 'rule_based_fallback')
-    && value.available === (value.source === 'ollama')
+    && (value.source === 'ollama' || value.source === 'groq' || value.source === 'rule_based_fallback')
+    && value.available === (value.source === 'ollama' || value.source === 'groq')
     && isString(value.model)
     && isString(value.career_assessment)
     && Array.isArray(value.resume_improvements) && value.resume_improvements.every(isResumeImprovement)
@@ -141,11 +141,13 @@ export async function checkRecommendationHealth(signal?: AbortSignal): Promise<R
 export async function generateCareerRecommendations(
   payload: AnalysisSubmissionPayload,
   signal?: AbortSignal,
+  externalAiConsent = false,
 ): Promise<RecommendationAnalysisResponse> {
   const formData = new FormData()
   formData.append('file', payload.file)
   formData.append('job_description', payload.job_description)
   if (payload.job_title?.trim()) formData.append('job_title', payload.job_title.trim())
+  formData.append('external_ai_consent', String(externalAiConsent))
 
   try {
     await getAuthenticationCsrfToken()

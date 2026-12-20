@@ -39,7 +39,7 @@ class LearningRoadmapItem(BaseModel):
 
 class RecommendationsResponse(BaseModel):
     available: bool
-    source: Literal["ollama", "rule_based_fallback"]
+    source: Literal["ollama", "groq", "rule_based_fallback"]
     model: str
     career_assessment: str
     resume_improvements: list[ResumeImprovement]
@@ -61,6 +61,7 @@ RecommendationAnalysisResponse.model_rebuild()
 
 
 class OllamaHealthResponse(BaseModel):
+    provider: Literal["ollama", "groq", "rule_based"] = "ollama"
     available: bool
     configured_model: str
     model_available: bool

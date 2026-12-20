@@ -6,6 +6,8 @@ from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile, s
 from pydantic import ValidationError
 from starlette.concurrency import run_in_threadpool
 
+from app.ai.generation_provider import configured_provider, create_guidance_service, selected_model
+from app.ai.groq_service import GroqServiceError
 from app.ai.ollama_service import OllamaService, OllamaServiceError
 from app.schemas.job import JobAnalysisRequest
 from app.schemas.match import EmbeddingMetadata, ExperienceMatch, MatchResponse
@@ -46,14 +48,21 @@ def _match_response(result: object, gaps: dict) -> MatchResponse:
     dependencies=[Depends(get_current_user)],
 )
 async def recommendation_health() -> OllamaHealthResponse:
-    """Check local Ollama and the configured model without exposing its host."""
+    """Report selected provider readiness without exposing endpoints or secrets."""
+    provider = configured_provider()
     try:
-        service = OllamaService()
-        health = await run_in_threadpool(service.health)
-    except OllamaServiceError:
-        from app.ai.ollama_service import OllamaSettings
-        health = {"available": False, "configured_model": OllamaSettings.model,
+        service = OllamaService() if provider == "ollama" else create_guidance_service(external_ai_consent=True)
+        if service is None:
+            health = {"available": True, "configured_model": "rule-based",
+                      "model_available": True, "ready": True}
+        elif provider == "groq":
+            health = service.health()
+        else:
+            health = await run_in_threadpool(service.health)
+    except (OllamaServiceError, GroqServiceError):
+        health = {"available": False, "configured_model": selected_model(True),
                   "model_available": False, "ready": False}
+    health["provider"] = provider if provider != "invalid" else "rule_based"
     return OllamaHealthResponse(**health)
 
 
@@ -72,6 +81,7 @@ async def analyze_with_recommendations(
     file: Annotated[UploadFile, File(description="PDF or DOCX resume, up to 5 MB")],
     job_description: Annotated[str, Form(min_length=20, max_length=20_000)],
     job_title: Annotated[str | None, Form(max_length=200)] = None,
+    external_ai_consent: Annotated[bool, Form()] = False,
 ) -> RecommendationAnalysisResponse:
     """Reuse one match calculation and optionally enrich it with local Ollama."""
     try:
@@ -90,7 +100,22 @@ async def analyze_with_recommendations(
     gaps = await run_in_threadpool(analyze_skill_gaps, result)
     report = _match_response(result, gaps)
     warnings = list(result.warnings)
-    recommendations = await run_in_threadpool(generate_recommendations, result, gaps)
+    if external_ai_consent:
+        recommendations = await run_in_threadpool(
+            generate_recommendations, result, gaps, external_ai_consent=True
+        )
+    else:
+        recommendations = await run_in_threadpool(generate_recommendations, result, gaps)
     if not recommendations.available:
-        warnings.append("Rule-based recommendations are shown because local AI generation was unavailable or failed validation.")
+        fallback_notices = {
+            "fallback_rate_limited": "Groq is rate limited; deterministic recommendations are shown. Try again after the provider cooldown.",
+            "fallback_timeout": "Groq generation timed out; deterministic recommendations are shown.",
+            "fallback_connection_failure": "Groq could not be reached; deterministic recommendations are shown.",
+        }
+        warnings.append(fallback_notices.get(
+            recommendations.validation_status,
+            "Groq is selected, but external AI consent was not provided. Deterministic recommendations are shown."
+            if configured_provider() == "groq" and not external_ai_consent
+            else "Deterministic recommendations are shown because AI generation was unavailable or failed validation.",
+        ))
     return RecommendationAnalysisResponse(match_report=report, recommendations=recommendations, warnings=warnings)

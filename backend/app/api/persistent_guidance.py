@@ -8,11 +8,13 @@ from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 from starlette.concurrency import run_in_threadpool
 
+from app.ai.generation_provider import configured_provider
 from app.models import User
 from app.schemas.analysis_history import SavedAnalysisDetail
 from app.schemas.persistent_guidance import (
     InterviewAnswerUpdate,
     InterviewGenerationInput,
+    RecommendationGenerationInput,
     PersistentInterviewSession,
     PersistentInterviewSessionList,
     RecentPreparation,
@@ -144,6 +146,7 @@ def _db_unavailable(session: Session) -> HTTPException:
 async def generate_saved_recommendations(
     analysis_id: UUID,
     response: Response,
+    data: RecommendationGenerationInput = RecommendationGenerationInput(),
     current_user: User = Depends(get_current_user),
     session: Session = Depends(get_authenticated_db),
 ) -> SavedRecommendation:
@@ -152,12 +155,25 @@ async def generate_saved_recommendations(
     detail = _load_owned_snapshot(session, analysis_id, current_user.id)
     match, gaps = _analysis_input(detail)
     session.rollback()  # Do not keep a database transaction open during local inference.
-    generated = await run_in_threadpool(generate_recommendations, match, gaps)
+    if data.external_ai_consent:
+        generated = await run_in_threadpool(
+            generate_recommendations, match, gaps, external_ai_consent=True
+        )
+    else:
+        generated = await run_in_threadpool(generate_recommendations, match, gaps)
     recommendation_warnings = list(detail.warnings)
     if not generated.available:
-        recommendation_warnings.append(
-            "Rule-based recommendations are shown because local AI generation was unavailable or failed validation."
-        )
+        fallback_notices = {
+            "fallback_rate_limited": "Groq is rate limited; deterministic recommendations are shown. Try again after the provider cooldown.",
+            "fallback_timeout": "Groq generation timed out; deterministic recommendations are shown.",
+            "fallback_connection_failure": "Groq could not be reached; deterministic recommendations are shown.",
+        }
+        recommendation_warnings.append(fallback_notices.get(
+            generated.validation_status,
+            "Groq is selected but external AI consent was not provided; deterministic recommendations are shown."
+            if configured_provider() == "groq" and not data.external_ai_consent
+            else "Deterministic recommendations are shown because AI generation was unavailable, not selected, or failed validation.",
+        ))
     try:
         return await run_in_threadpool(
             save_recommendation,
@@ -266,15 +282,17 @@ async def create_saved_interview(
     detail = _load_owned_snapshot(session, analysis_id, current_user.id)
     match, gaps = _analysis_input(detail)
     session.rollback()
-    generated = await run_in_threadpool(
-        generate_interview_questions,
-        match,
-        data.difficulty,
-        data.question_count,
-        data.include_answers,
-        None,
-        gaps,
-    )
+    if data.external_ai_consent:
+        generated = await run_in_threadpool(
+            generate_interview_questions,
+            match, data.difficulty, data.question_count, data.include_answers, None, gaps,
+            external_ai_consent=True,
+        )
+    else:
+        generated = await run_in_threadpool(
+            generate_interview_questions,
+            match, data.difficulty, data.question_count, data.include_answers, None, gaps,
+        )
     try:
         return await run_in_threadpool(
             create_interview_session,

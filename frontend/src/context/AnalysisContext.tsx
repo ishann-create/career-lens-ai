@@ -79,7 +79,7 @@ export function AnalysisProvider({ children }: { children: ReactNode }) {
     setInterviewError(null)
   }, [])
 
-  const generateInterview = useCallback(async (): Promise<boolean> => {
+  const generateInterview = useCallback(async (externalAiConsent = false): Promise<boolean> => {
     const payload = analysisInput.current
     const analysisAtRequest = resultRef.current
     if (!payload || !analysisAtRequest || interviewController.current) return false
@@ -96,6 +96,7 @@ export function AnalysisProvider({ children }: { children: ReactNode }) {
         difficulty: interviewDifficulty,
         question_count: interviewQuestionCount,
         include_answers: includeInterviewAnswers,
+        external_ai_consent: externalAiConsent,
       }, controller.signal)
       if (currentRequestId !== interviewRequestId.current || resultRef.current !== analysisAtRequest) return false
       setInterviewResponse(response)
@@ -207,7 +208,7 @@ export function AnalysisProvider({ children }: { children: ReactNode }) {
     setRecommendationError(null)
   }, [])
 
-  const generateRecommendations = useCallback(async (): Promise<boolean> => {
+  const generateRecommendations = useCallback(async (externalAiConsent = false): Promise<boolean> => {
     const payload = analysisInput.current
     const analysisAtRequest = resultRef.current
     if (!payload || !analysisAtRequest || recommendationController.current) return false
@@ -235,19 +236,23 @@ export function AnalysisProvider({ children }: { children: ReactNode }) {
       setRecommendationStatus('generating')
       const savedAnalysisId = analysisAtRequest.saved_analysis?.id
       const response = savedAnalysisId
-        ? await generateSavedRecommendations(savedAnalysisId, controller.signal)
-        : await generateCareerRecommendations(payload, controller.signal)
+        ? await generateSavedRecommendations(savedAnalysisId, controller.signal, externalAiConsent)
+        : await generateCareerRecommendations(payload, controller.signal, externalAiConsent)
       if (currentRequestId !== recommendationRequestId.current || resultRef.current !== analysisAtRequest) return false
       const analysisResponse = 'match_report' in response
         ? response
         : { match_report: analysisAtRequest, recommendations: response.recommendations, warnings: response.warnings }
-      setRecommendationResult(analysisResponse)
+      setRecommendationResult((current) => (
+        current?.recommendations.available && !analysisResponse.recommendations.available
+          ? current
+          : analysisResponse
+      ))
       const hasCoreGuidance = analysisResponse.recommendations.career_assessment.trim().length > 0
         && analysisResponse.recommendations.resume_improvements.length > 0
         && analysisResponse.recommendations.project_ideas.length > 0
       setRecommendationStatus(!hasCoreGuidance
         ? 'partial'
-        : analysisResponse.recommendations.source === 'ollama' ? 'success' : 'fallback')
+        : analysisResponse.recommendations.source !== 'rule_based_fallback' ? 'success' : 'fallback')
       return true
     } catch (requestError: unknown) {
       if (currentRequestId !== recommendationRequestId.current) return false

@@ -10,10 +10,10 @@ provider supports every pinned package. No external services were contacted.
 | --- | --- | --- |
 | Python runtime | The backend requirements and source target Python 3.12. | Deploy on Python 3.12 and verify every pinned wheel on the target OS/architecture. The local Step 41 environment was missing backend packages, so CI must run the lock/install and test path before a release. |
 | Embeddings and memory | `sentence-transformers`, Transformers, NumPy, and PyTorch are in backend requirements. Model loading is lazy, cached per process, and configured CPU-first/local-files-only. | Large framework/model artifacts and per-worker model memory can dominate a small host. Measure cold start, RSS, concurrency, and inference latency on the chosen machine. Start with one worker and a memory budget; do not multiply model instances across workers without measuring. Pre-stage the approved model artifact in a controlled image/volume and verify its checksum. |
-| Ollama | The generation client defaults to `http://localhost:11434`, with bounded timeout, output, retry, and concurrency settings. | This assumes a private local Ollama runtime and configured model. A hosted deployment needs a private co-located runtime or an explicit provider adapter. No hosted provider adapter exists in this review; never expose Ollama publicly or silently send resumes to another provider. Keep AI optional and retain honestly labeled fallback behavior. |
-| Hosted AI compatibility | Recommendation/interview services depend on Ollama structured-generation interfaces and validation. | A hosted model is not a URL-only substitution. Implement a provider interface, data-processing review, timeout/token/cost limits, structured-output validation, source labeling, and mocked tests before enabling one. Do not send customer data externally without a privacy decision. |
-| PostgreSQL TLS | `create_database_url()` builds a Psycopg URL; engine options set timeouts, pool bounds, `pool_pre_ping`, and schema search path. No explicit DB SSL mode/certificate setting is present in the inspected session configuration. | For remote PostgreSQL require TLS with certificate verification through a supported Psycopg/SQLAlchemy setting and test it against the host CA. Do not accept unverified TLS as a substitute. Keep database ingress private. |
-| Pool capacity | Pool settings are configurable; current example defaults are pool size 5 and overflow 5 per process. | Budget approximately `(pool_size + max_overflow) × API process count`, plus migrations and operations. Set provider connection caps accordingly, use a pooler only after transaction/session compatibility review, and load-test pool timeout behavior. |
+| Ollama | The generation client defaults to `http://localhost:11434`, with bounded timeout, output, retry, and concurrency settings. | This assumes a private local Ollama runtime and configured model. Never expose Ollama publicly. |
+| Groq | A provider-compatible Groq client now supports HTTPS JSON Schema generation with bounded output, timeout, retries, and explicit per-generation consent. | Supply the API key through a backend secret manager. Review provider terms, retention, regional processing, cost quotas, and service limits before selecting Groq in a public deployment. Minimized canonical career data can still be personal data. |
+| PostgreSQL TLS | Database URL settings normalize to Psycopg 3 and preserve PostgreSQL query parameters. Production Neon URLs require `sslmode=verify-full`; `DB_SSLROOTCERT` can select a trusted CA bundle. | Verify the selected CA file and hostname against the deployed Neon endpoint. Keep credentials in the secret store and database ingress private. |
+| Pool capacity | Pool settings remain configurable; the production example starts with pool size 2 and overflow 1 per process. | Budget approximately `(pool_size + max_overflow) × API process count`, plus migration and operations connections. Keep this small for Neon Free and measure before increasing. |
 | Migrations | Alembic is configured to run explicitly; application startup does not apply migrations. | Keep schema changes as a release job with a migration identity, reviewed `upgrade head --sql` preview, backup/restore plan, and one controlled runner. Do not run migrations in every web worker startup. |
 | CORS, CSRF, cookies | CORS and trusted origins are explicit environment lists; CSRF uses signed tokens. Auth settings require Secure cookies for `APP_ENV=production`. | Serve HTTPS and use exact production origins in both policies. Prefer frontend and API on the same registrable site (for example `app.example` and `api.example`) to avoid third-party cookie restrictions. Check browser cookie behavior for the chosen domains and SameSite policy. Never use wildcard credentialed CORS. |
 | Frontend API origin | `VITE_API_BASE_URL` is read during the Vite build, with a localhost development default. | Supply the public API URL at build time or adopt a deliberate same-origin `/api` proxy strategy. Validate the built asset has the intended origin; changing the server environment after build does not rewrite bundled Vite values. |
@@ -66,3 +66,82 @@ restore before storing user reports in production.
 
 No cloud resources have been created and no AI provider was contacted for this
 review.
+
+## Neon PostgreSQL configuration
+
+Local development remains on the existing `DB_HOST`, `DB_PORT`, `DB_NAME`,
+`DB_USER`, `DB_PASSWORD`, and `DB_SCHEMA` settings. For a managed target, the
+application prefers `DATABASE_URL`; Alembic prefers `DATABASE_DIRECT_URL` and
+falls back to `DATABASE_URL`. Both URL settings are optional and are stored as
+secret settings. Standard `postgres://` and `postgresql://` URLs are normalized
+to `postgresql+psycopg`. URL-encoded passwords and supported query parameters,
+including `channel_binding=require`, are preserved.
+
+`DB_SSLMODE` and `DB_SSLROOTCERT` are optional overrides. Production Neon
+connections reject unverified modes and use `verify-full` when no mode is
+specified. `verify-full` checks both the trusted CA chain (libpq's default CA
+store or the configured `DB_SSLROOTCERT`) and the server hostname. The production example
+uses a small per-process pool, and the engine caps production Neon pools at
+size 2 with overflow 1 even if local defaults are also present. Count all API
+processes when budgeting the Neon connection limit. `.env.production` is never
+auto-loaded: provide its values through a secret manager or an explicit
+operator action.
+
+### Explicit connectivity check
+
+After creating `backend/.env.production` from
+`backend/.env.production.example`, replace every placeholder with Neon values
+without committing the completed file. From PowerShell:
+
+```powershell
+Set-Location .\backend
+python .\cloud_database_demo.py --env-file .\.env.production
+```
+
+The diagnostic requires this explicit file, refuses local DB-only fallback,
+requires an endpoint under `*.neon.tech` and `sslmode=verify-full`, then runs
+read-only `SELECT` checks. It reports the connection identity, TLS status,
+schema privileges, application table count, and the revision if the version
+table exists. It never applies migrations or displays URLs, credentials, SQL
+parameters, or raw driver errors. This command was not run against Neon during
+implementation.
+
+### Explicit Alembic target selection
+
+Review the SQL preview first. The snippet below loads only the selected file
+into the child process environment (without printing values) and runs Alembic
+using the direct URL. It does not apply a migration:
+
+```powershell
+@'
+from dotenv import dotenv_values
+import os
+import subprocess
+import sys
+
+values = dotenv_values(".env.production")
+if values.get("APP_ENV") != "production" or not values.get("DATABASE_DIRECT_URL"):
+    raise SystemExit("Selected file must contain APP_ENV=production and DATABASE_DIRECT_URL")
+environment = os.environ.copy()
+database_names = {
+    "APP_ENV", "DATABASE_URL", "DATABASE_DIRECT_URL", "DB_HOST", "DB_PORT",
+    "DB_NAME", "DB_USER", "DB_PASSWORD", "DB_SCHEMA", "DB_SSLMODE",
+    "DB_SSLROOTCERT", "DB_POOL_SIZE", "DB_MAX_OVERFLOW", "DB_POOL_TIMEOUT",
+    "DB_POOL_RECYCLE", "DB_CONNECT_TIMEOUT",
+}
+for name in database_names:
+    environment.pop(name, None)
+environment.update({key: value for key, value in values.items() if value is not None})
+raise SystemExit(subprocess.call(
+    [sys.executable, "-m", "alembic", "upgrade", "head", "--sql"],
+    env=environment,
+))
+'@ | python -
+```
+
+Only after reviewing that preview and obtaining the normal release approval,
+run the same snippet with `"--sql"` removed from the final argument list to
+apply `upgrade head`. Do not place credentials directly in shell command-line
+arguments. Alembic uses `DATABASE_DIRECT_URL` when both URLs are present and
+retains the configured `career_lens` search path and
+`career_lens.alembic_version` table.

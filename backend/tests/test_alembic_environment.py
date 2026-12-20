@@ -132,6 +132,63 @@ def test_migration_engine_uses_safe_url_null_pool_and_schema_search_path(monkeyp
     assert captured["connect_args"]["options"] == "-csearch_path=career_lens_test"
 
 
+def test_migration_engine_prefers_direct_url_without_opening_connection(monkeypatch):
+    expected = settings(
+        database_url="postgresql://app_user:app-secret@pooler.example.test/appdb",
+        database_direct_url=(
+            "postgresql://migration_user:migration-secret@direct.example.test/appdb"
+        ),
+    )
+    captured = {}
+
+    class EngineStub:
+        pass
+
+    def capture_engine(url, **kwargs):
+        captured["url"] = url
+        captured.update(kwargs)
+        return EngineStub()
+
+    monkeypatch.setattr(migration, "create_engine", capture_engine)
+    result = migration.create_migration_engine(expected)
+
+    assert isinstance(result, EngineStub)
+    assert captured["url"].host == "direct.example.test"
+    assert captured["url"].username == "migration_user"
+    assert "migration-secret" not in str(captured["url"])
+
+
+def test_migration_identity_uses_direct_url_when_db_fields_are_not_repeated():
+    expected = DatabaseSettings(
+        _env_file=None,
+        app_env="production",
+        db_schema="career_lens",
+        database_url="postgresql://app_user:app-secret@pooler.example.test/appdb",
+        database_direct_url=(
+            "postgresql://migration_user:migration-secret@direct.example.test/migrationdb"
+        ),
+    )
+
+    class FakeResult:
+        def mappings(self):
+            return self
+
+        def one(self):
+            return {
+                "database_name": "migrationdb",
+                "application_user": "migration_user",
+                "schema_name": "career_lens",
+                "schema_usage": True,
+                "schema_create": True,
+            }
+
+    class FakeConnection:
+        def execute(self, *_args, **_kwargs):
+            return FakeResult()
+
+    assert validate_migration_database(FakeConnection(), expected) is None
+
+
 @pytest.mark.parametrize(
     "row",
     [
@@ -370,6 +427,18 @@ def test_failed_preflight_is_rolled_back_without_running_migration(monkeypatch):
 
 
 def set_synthetic_database_environment(monkeypatch):
+    monkeypatch.setenv(
+        "DATABASE_URL",
+        "postgresql://synthetic_migration_user:offline%25synthetic-secret"
+        "@127.0.0.1/synthetic_database",
+    )
+    monkeypatch.setenv(
+        "DATABASE_DIRECT_URL",
+        "postgresql://synthetic_migration_user:offline%25synthetic-secret"
+        "@127.0.0.1/synthetic_database",
+    )
+    monkeypatch.setenv("DB_SSLMODE", "")
+    monkeypatch.setenv("DB_SSLROOTCERT", "")
     for name, value in {
         "APP_ENV": "test",
         "DB_HOST": "127.0.0.1",

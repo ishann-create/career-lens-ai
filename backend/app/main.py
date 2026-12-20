@@ -9,6 +9,7 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.openapi.utils import get_openapi
 from fastapi.responses import JSONResponse, Response
 from fastapi.middleware.cors import CORSMiddleware
+from sqlalchemy import text
 from app.api.auth import router as auth_router
 from app.api.analyses import router as analyses_router
 from app.api.embeddings import router as embeddings_router
@@ -20,12 +21,15 @@ from app.api.matches import router as matches_router
 from app.api.recommendations import router as recommendations_router
 from app.api.resumes import router as resumes_router
 from app.core.config import BACKEND_ENV_FILE
-from app.db.session import dispose_engine
+from app.core.production_config import validate_production_configuration
+from app.db.session import dispose_engine, get_engine
 
 
 @asynccontextmanager
 async def lifespan(_app: FastAPI):
     """Release database pool resources when the application shuts down."""
+    if _PRODUCTION:
+        validate_production_configuration()
     yield
     dispose_engine()
 
@@ -214,5 +218,26 @@ def health_check():
     return {
         "status": "healthy"
     }
+
+
+@app.get("/ready")
+def readiness_check() -> JSONResponse:
+    """Check safe production configuration and PostgreSQL without AI calls."""
+    try:
+        validate_production_configuration()
+        with get_engine().connect() as connection:
+            if connection.execute(text("SELECT 1")).scalar_one() != 1:
+                raise RuntimeError("readiness check failed")
+    except Exception:
+        return JSONResponse(
+            status_code=503,
+            content={"status": "not_ready"},
+            headers={"Cache-Control": "no-store"},
+        )
+    return JSONResponse(
+        status_code=200,
+        content={"status": "ready"},
+        headers={"Cache-Control": "no-store"},
+    )
 
 

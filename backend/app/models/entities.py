@@ -354,7 +354,7 @@ class Recommendation(Base):
             ondelete="CASCADE",
         ),
         CheckConstraint(
-            "generation_source IN ('ollama', 'rule_based_fallback')",
+            "generation_source IN ('ollama', 'groq', 'rule_based_fallback')",
             name="ck_recommendations_source",
         ),
         CheckConstraint(
@@ -425,7 +425,7 @@ class InterviewSession(Base):
             name="ck_interview_sessions_generated_count",
         ),
         CheckConstraint(
-            "generation_source IN ('ollama', 'rule_based_fallback')",
+            "generation_source IN ('ollama', 'groq', 'rule_based_fallback')",
             name="ck_interview_sessions_source",
         ),
         CheckConstraint(

@@ -37,8 +37,8 @@ export function InterviewSummary({
   return (
     <div className="grid min-w-0 gap-5">
       <div className="flex flex-wrap items-center gap-2 border-b border-border pb-4">
-        <Badge variant={response.available && response.source === 'ollama' ? 'success' : 'warning'}>
-          {response.available && response.source === 'ollama' ? 'AI-generated questions' : 'Rule-based practice questions'}
+        <Badge variant={response.available && response.source !== 'rule_based_fallback' ? 'success' : 'warning'}>
+          {response.source === 'groq' ? 'Groq-generated questions' : response.source === 'ollama' ? 'Ollama-generated questions' : 'Rule-based practice questions'}
         </Badge>
         <span className="text-xs text-secondary">Session summary · {jobTitle}</span>
       </div>

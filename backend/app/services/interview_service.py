@@ -8,9 +8,15 @@ from dataclasses import dataclass
 from typing import Any, Callable, Literal
 
 from app.ai.interview_prompts import INTERVIEW_SYSTEM_PROMPT, build_interview_prompt
+from app.ai.groq_service import GroqServiceError
 from app.ai.ollama_service import (
-    OllamaService,
     StructuredGenerationDiagnostics,
+)
+from app.ai.privacy import role_category
+from app.ai.generation_provider import (
+    GuidanceGenerationService,
+    create_guidance_service,
+    selected_model,
 )
 from app.schemas.interview import (
     Difficulty,
@@ -85,6 +91,20 @@ _FALLBACK_MESSAGES = {
     "ollama_error": "Ollama could not complete the request.",
 }
 
+_GROQ_FALLBACK_MESSAGES = {
+    "configuration": "Groq is not configured. Deterministic interview questions are shown.",
+    "connection_failure": "Groq could not be reached. Deterministic interview questions are shown.",
+    "rate_limited": "Groq is rate limited. Deterministic interview questions are shown; try again after the provider cooldown.",
+    "provider_error": "Groq could not complete the request. Deterministic interview questions are shown.",
+    "invalid_response": "Groq returned an invalid response. Deterministic interview questions are shown.",
+    "invalid_json": "Groq returned invalid JSON. Deterministic interview questions are shown.",
+    "schema_mismatch": "Groq output did not match the required response schema. Deterministic interview questions are shown.",
+    "empty_response": "Groq returned an empty response. Deterministic interview questions are shown.",
+    "truncated": "Groq stopped before completing the response. Deterministic interview questions are shown.",
+    "question_validation_failed": "Groq questions did not pass validation. Deterministic interview questions are shown.",
+    "timeout": "Groq generation timed out. Deterministic interview questions are shown.",
+}
+
 
 def _diagnostics_from_error(error: Exception, elapsed: float) -> InterviewDiagnostics:
     """Expose safe error categories and stage flags without exception text."""
@@ -123,6 +143,7 @@ def _diagnostics_from_error(error: Exception, elapsed: float) -> InterviewDiagno
     elif code in {"timeout", "unexpected_internal_error", "ollama_error"}:
         server_available, model_available = None, None
     duration = getattr(generation, "duration_seconds", None)
+    messages = _GROQ_FALLBACK_MESSAGES if isinstance(error, GroqServiceError) else _FALLBACK_MESSAGES
     return InterviewDiagnostics(
         server_available=server_available,
         model_available=model_available,
@@ -134,7 +155,7 @@ def _diagnostics_from_error(error: Exception, elapsed: float) -> InterviewDiagno
         json_parsing_status=json_status,
         schema_validation_status=schema_status,
         question_validation_status=question_status,
-        fallback_reason=_FALLBACK_MESSAGES.get(code, _FALLBACK_MESSAGES["unexpected_internal_error"]),
+        fallback_reason=messages.get(code, _FALLBACK_MESSAGES["unexpected_internal_error"]),
         exception_class=(getattr(generation, "exception_class", None) or type(error).__name__),
     )
 
@@ -640,23 +661,31 @@ def generate_interview_questions(
     difficulty: Difficulty = "intermediate",
     question_count: int = 3,
     include_answers: bool = True,
-    service: OllamaService | None = None,
+    service: GuidanceGenerationService | None = None,
     gaps: dict[str, Any] | None = None,
     rejection_callback: Callable[[dict[str, Any]], None] | None = None,
+    external_ai_consent: bool = False,
 ) -> InterviewResponse:
     """Generate validated questions from one authoritative resume-job match."""
     topics = plan_interview_topics(match, difficulty, question_count, gaps)
     started = time.perf_counter()
     try:
-        ollama = service or OllamaService()
+        ollama = service or create_guidance_service(external_ai_consent)
     except Exception as error:
         diagnostics = _diagnostics_from_error(error, time.perf_counter() - started)
         reason = diagnostics.fallback_reason or _FALLBACK_MESSAGES["unexpected_internal_error"]
-        return _fallback_response(topics, match.job_title, difficulty, include_answers, "unavailable",
+        return _fallback_response(topics, match.job_title, difficulty, include_answers, selected_model(external_ai_consent),
                                   reason, diagnostics)
+    if ollama is None:
+        return _fallback_response(
+            topics, match.job_title, difficulty, include_answers,
+            selected_model(external_ai_consent),
+            "External AI consent was not provided; deterministic questions are shown.",
+            InterviewDiagnostics(fallback_reason="external_consent_required"),
+        )
     payload = _topic_payload(topics, difficulty, include_answers)
-    # Add the role title as compact, explicitly untrusted context; raw job text is never passed.
-    payload["job_title"] = (match.job_title or "Unspecified role")[:120]
+    # Never send a user-entered title to an external provider.
+    payload["role_category"] = role_category(match.job_title)
     prompt = build_interview_prompt(payload)
     concise_prompt = build_interview_prompt(payload, concise=True)
 
@@ -737,7 +766,8 @@ def generate_interview_questions(
             )
         return InterviewResponse(
             job_title=match.job_title, difficulty=difficulty, requested_questions=question_count,
-            total_questions=len(questions), available=True, source="ollama", model=ollama.settings.model,
+            total_questions=len(questions), available=True,
+            source=getattr(ollama, "provider_source", "ollama"), model=ollama.settings.model,
             questions=questions, generation_time_seconds=result.duration_seconds, warnings=warnings,
             diagnostics=diagnostics,
         )

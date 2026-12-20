@@ -1,6 +1,7 @@
 """Cached Hugging Face embeddings for cleaned resume or job-description text."""
 
 import os
+from pathlib import Path
 import threading
 from dataclasses import dataclass
 from typing import Any, Sequence
@@ -23,6 +24,7 @@ from app.services.text_chunker import (
 EXPECTED_EMBEDDING_DIMENSION = 384
 DEFAULT_BATCH_SIZE = 16
 DEFAULT_MAX_DOCUMENT_TOKENS = 20_000
+DEFAULT_ONNX_MODEL_DIRECTORY = Path(__file__).resolve().parents[2] / "models_cache" / "all-MiniLM-L6-v2-onnx"
 
 
 class EmbeddingServiceError(RuntimeError):
@@ -57,6 +59,11 @@ class EmbeddingSettings:
     max_document_tokens: int = DEFAULT_MAX_DOCUMENT_TOKENS
     chunk_size: int = DEFAULT_CHUNK_SIZE
     chunk_overlap: int = DEFAULT_OVERLAP
+    provider: str = "sentence_transformers"
+    onnx_model_path: str | None = None
+    onnx_tokenizer_path: str | None = None
+    cpu_threads: int = 1
+    max_concurrent_requests: int = 1
 
 
 @dataclass(frozen=True)
@@ -73,9 +80,10 @@ class DocumentEmbeddingResult:
     normalized: bool
 
 
-_MODEL_CACHE: dict[tuple[str, str, bool, int], Any] = {}
+_MODEL_CACHE: dict[tuple[str, str, bool, int, str, str | None, str | None, int], Any] = {}
 _MODEL_LOAD_LOCK = threading.Lock()
-_INFERENCE_LOCK = threading.Lock()
+_INFERENCE_SEMAPHORE_LOCK = threading.Lock()
+_INFERENCE_SEMAPHORES: dict[int, threading.BoundedSemaphore] = {}
 
 
 def get_embedding_settings() -> EmbeddingSettings:
@@ -88,11 +96,30 @@ def get_embedding_settings() -> EmbeddingSettings:
         DEFAULT_MAX_DOCUMENT_TOKENS,
     )
     local_files_only = _read_boolean("EMBEDDING_LOCAL_FILES_ONLY", default=True)
+    provider = os.getenv("EMBEDDING_PROVIDER", "sentence_transformers").strip().casefold()
+    onnx_model_path = os.getenv(
+        "EMBEDDING_ONNX_MODEL_PATH",
+        str(DEFAULT_ONNX_MODEL_DIRECTORY / "onnx" / "model.onnx"),
+    ).strip()
+    onnx_tokenizer_path = os.getenv(
+        "EMBEDDING_ONNX_TOKENIZER_PATH",
+        str(DEFAULT_ONNX_MODEL_DIRECTORY / "tokenizer.json"),
+    ).strip()
+    cpu_threads = _read_positive_integer("EMBEDDING_CPU_THREADS", 1)
+    max_concurrent_requests = _read_positive_integer("EMBEDDING_MAX_CONCURRENT_REQUESTS", 1)
 
     if not model_name:
         raise ValueError("EMBEDDING_MODEL_NAME cannot be empty.")
     if not device:
         raise ValueError("EMBEDDING_DEVICE cannot be empty.")
+    if provider not in {"sentence_transformers", "onnxruntime"}:
+        raise ValueError("EMBEDDING_PROVIDER must be sentence_transformers or onnxruntime.")
+    if cpu_threads > 32:
+        raise ValueError("EMBEDDING_CPU_THREADS cannot exceed 32.")
+    if max_concurrent_requests > 8:
+        raise ValueError("EMBEDDING_MAX_CONCURRENT_REQUESTS cannot exceed 8.")
+    if provider == "onnxruntime" and (device.casefold() != "cpu" or model_name != MODEL_NAME):
+        raise ValueError("The ONNX provider supports the configured MiniLM model on CPU only.")
 
     return EmbeddingSettings(
         model_name=model_name,
@@ -100,6 +127,11 @@ def get_embedding_settings() -> EmbeddingSettings:
         batch_size=batch_size,
         local_files_only=local_files_only,
         max_document_tokens=max_document_tokens,
+        provider=provider,
+        onnx_model_path=onnx_model_path,
+        onnx_tokenizer_path=onnx_tokenizer_path,
+        cpu_threads=cpu_threads,
+        max_concurrent_requests=max_concurrent_requests,
     )
 
 
@@ -130,13 +162,19 @@ def _read_boolean(variable_name: str, default: bool) -> bool:
     raise ValueError(f"{variable_name} must be true or false.")
 
 
-def _model_cache_key(settings: EmbeddingSettings) -> tuple[str, str, bool, int]:
+def _model_cache_key(
+    settings: EmbeddingSettings,
+) -> tuple[str, str, bool, int, str, str | None, str | None, int]:
     """Return settings that determine the loaded model instance."""
     return (
         settings.model_name,
         settings.device,
         settings.local_files_only,
         settings.max_sequence_length,
+        settings.provider,
+        settings.onnx_model_path,
+        settings.onnx_tokenizer_path,
+        settings.cpu_threads,
     )
 
 
@@ -151,7 +189,9 @@ def _read_embedding_dimension(model: Any) -> int:
 
 
 def _create_embedding_model(settings: EmbeddingSettings) -> Any:
-    """Import and load SentenceTransformer only when an embedding is needed."""
+    """Lazily load the selected provider without importing unused ML frameworks."""
+    if settings.provider == "onnxruntime":
+        return _create_onnx_embedding_model(settings)
     try:
         from sentence_transformers import SentenceTransformer
 
@@ -172,6 +212,175 @@ def _create_embedding_model(settings: EmbeddingSettings) -> Any:
             f"The configured model must produce {EXPECTED_EMBEDDING_DIMENSION}-dimensional embeddings."
         )
     return model
+
+
+class _ONNXTokenizerAdapter:
+    """Expose the small tokenizer interface used by the shared text chunker."""
+
+    def __init__(self, tokenizer: Any, max_sequence_length: int) -> None:
+        self._tokenizer = tokenizer
+        self.model_max_length = max_sequence_length
+
+    def __call__(
+        self, text: str, *, add_special_tokens: bool,
+        return_offsets_mapping: bool, truncation: bool, verbose: bool,
+    ) -> dict[str, list[Any]]:
+        del truncation, verbose
+        encoded = self._tokenizer.encode(text, add_special_tokens=add_special_tokens)
+        result: dict[str, list[Any]] = {"input_ids": encoded.ids}
+        if return_offsets_mapping:
+            result["offset_mapping"] = encoded.offsets
+        return result
+
+    def encode(self, text: str, *, add_special_tokens: bool) -> list[int]:
+        return self._tokenizer.encode(text, add_special_tokens=add_special_tokens).ids
+
+    def num_special_tokens_to_add(self, *, pair: bool) -> int:
+        return self._tokenizer.num_special_tokens_to_add(pair)
+
+
+class _ONNXEmbeddingModel:
+    """CPU ONNX encoder with Sentence Transformers mean-pooling semantics."""
+
+    def __init__(
+        self, session: Any, tokenizer: _ONNXTokenizerAdapter,
+        cpu_threads: int, max_sequence_length: int,
+    ) -> None:
+        self.session = session
+        self.tokenizer = tokenizer
+        self.cpu_threads = cpu_threads
+        self.max_sequence_length = max_sequence_length
+
+    def get_embedding_dimension(self) -> int:
+        return EXPECTED_EMBEDDING_DIMENSION
+
+    def encode(
+        self, texts: list[str], *, batch_size: int, convert_to_numpy: bool,
+        normalize_embeddings: bool, show_progress_bar: bool,
+    ) -> np.ndarray:
+        del convert_to_numpy, show_progress_bar
+        vectors: list[np.ndarray] = []
+        input_names = {item.name for item in self.session.get_inputs()}
+        output_names = {item.name for item in self.session.get_outputs()}
+        token_output_name = next(
+            (name for name in ("token_embeddings", "last_hidden_state") if name in output_names),
+            None,
+        )
+        if token_output_name is None:
+            raise EmbeddingGenerationError("The ONNX model does not expose token embeddings.")
+
+        pad_id = self.tokenizer._tokenizer.token_to_id("[PAD]")
+        if pad_id is None:
+            raise EmbeddingTokenizerError("The ONNX tokenizer has no padding token.")
+        for start in range(0, len(texts), batch_size):
+            batch = texts[start:start + batch_size]
+            encodings = [self.tokenizer._tokenizer.encode(text, add_special_tokens=True) for text in batch]
+            separator_id = self.tokenizer._tokenizer.token_to_id("[SEP]")
+            token_batches: list[list[int]] = []
+            attention_batches: list[list[int]] = []
+            type_batches: list[list[int]] = []
+            for encoding in encodings:
+                token_ids = list(encoding.ids)
+                tokenizer_mask = list(encoding.attention_mask)
+                token_types = list(encoding.type_ids)
+                if not (len(token_ids) == len(tokenizer_mask) == len(token_types)):
+                    raise EmbeddingTokenizerError(
+                        "Tokenizer IDs, attention mask, and token types have different lengths."
+                    )
+                if any(mask_value not in (0, 1) for mask_value in tokenizer_mask):
+                    raise EmbeddingTokenizerError("The tokenizer returned an invalid attention mask.")
+
+                # Keep the tokenizer's mask for existing padding. The pinned
+                # tokenizer.json pads to 128, so inferring real-token count from
+                # the padded IDs' array length would incorrectly attend to pads.
+                active_positions = [
+                    position for position, mask_value in enumerate(tokenizer_mask)
+                    if mask_value == 1
+                ]
+                if not active_positions:
+                    raise EmbeddingTokenizerError("The tokenizer returned no attended tokens.")
+                if len(token_ids) > self.max_sequence_length:
+                    real_ids = [token_ids[position] for position in active_positions]
+                    real_types = [token_types[position] for position in active_positions]
+                    if len(real_ids) > self.max_sequence_length:
+                        if separator_id is None:
+                            raise EmbeddingTokenizerError(
+                                "The ONNX tokenizer has no sequence separator token."
+                            )
+                        token_ids = real_ids[:self.max_sequence_length - 1] + [separator_id]
+                        token_types = real_types[:self.max_sequence_length - 1] + [real_types[-1]]
+                    else:
+                        token_ids = real_ids
+                        token_types = real_types
+                    tokenizer_mask = [1] * len(token_ids)
+                token_batches.append(token_ids)
+                attention_batches.append(tokenizer_mask)
+                type_batches.append(token_types)
+            max_length = max(len(item) for item in token_batches)
+            input_ids = np.full((len(batch), max_length), pad_id, dtype=np.int64)
+            attention_mask = np.zeros((len(batch), max_length), dtype=np.int64)
+            token_type_ids = np.zeros((len(batch), max_length), dtype=np.int64)
+            for row, token_values in enumerate(token_batches):
+                token_ids = np.asarray(token_values, dtype=np.int64)
+                input_ids[row, :len(token_ids)] = token_ids
+                attention_mask[row, :len(token_ids)] = attention_batches[row]
+                token_type_ids[row, :len(token_ids)] = type_batches[row]
+            feeds: dict[str, np.ndarray] = {}
+            if "input_ids" in input_names:
+                feeds["input_ids"] = input_ids
+            if "attention_mask" in input_names:
+                feeds["attention_mask"] = attention_mask
+            if "token_type_ids" in input_names:
+                feeds["token_type_ids"] = token_type_ids
+            try:
+                token_embeddings = np.asarray(
+                    self.session.run([token_output_name], feeds)[0], dtype=np.float32
+                )
+            except Exception as error:
+                raise EmbeddingGenerationError("ONNX embedding inference failed.") from error
+            if token_embeddings.shape[:2] != attention_mask.shape:
+                raise EmbeddingGenerationError("The ONNX model returned an unexpected token shape.")
+            mask = attention_mask.astype(np.float32)[..., None]
+            pooled = (token_embeddings * mask).sum(axis=1) / np.maximum(mask.sum(axis=1), 1e-9)
+            if normalize_embeddings:
+                norms = np.linalg.norm(pooled, axis=1, keepdims=True)
+                pooled = pooled / np.maximum(norms, 1e-12)
+            vectors.append(pooled.astype(np.float32))
+        return np.concatenate(vectors, axis=0)
+
+
+def _create_onnx_embedding_model(settings: EmbeddingSettings) -> _ONNXEmbeddingModel:
+    """Load the pinned local ONNX artifact using CPU-only runtime dependencies."""
+    model_path = Path(settings.onnx_model_path or "")
+    tokenizer_path = Path(settings.onnx_tokenizer_path or "")
+    if not model_path.is_file() or not tokenizer_path.is_file():
+        raise EmbeddingModelUnavailable(
+            "The local ONNX model or tokenizer is missing. Run prepare_onnx_model.py first."
+        )
+    try:
+        import onnxruntime
+        from tokenizers import Tokenizer
+
+        tokenizer = _ONNXTokenizerAdapter(
+            Tokenizer.from_file(str(tokenizer_path)), settings.max_sequence_length
+        )
+        options = onnxruntime.SessionOptions()
+        options.intra_op_num_threads = settings.cpu_threads
+        options.inter_op_num_threads = 1
+        options.execution_mode = onnxruntime.ExecutionMode.ORT_SEQUENTIAL
+        options.graph_optimization_level = onnxruntime.GraphOptimizationLevel.ORT_ENABLE_ALL
+        session = onnxruntime.InferenceSession(
+            str(model_path), sess_options=options, providers=["CPUExecutionProvider"]
+        )
+        if "CPUExecutionProvider" not in session.get_providers():
+            raise RuntimeError("CPU execution provider is unavailable.")
+        return _ONNXEmbeddingModel(
+            session, tokenizer, settings.cpu_threads, settings.max_sequence_length
+        )
+    except EmbeddingServiceError:
+        raise
+    except Exception as error:
+        raise EmbeddingModelUnavailable("The local ONNX embedding model could not be loaded.") from error
 
 
 def get_embedding_model(settings: EmbeddingSettings | None = None) -> Any:
@@ -198,6 +407,16 @@ def clear_embedding_model_cache() -> None:
         _MODEL_CACHE.clear()
 
 
+def _get_inference_semaphore(max_concurrent_requests: int) -> threading.BoundedSemaphore:
+    """Return a process-wide inference gate with a configured finite capacity."""
+    with _INFERENCE_SEMAPHORE_LOCK:
+        semaphore = _INFERENCE_SEMAPHORES.get(max_concurrent_requests)
+        if semaphore is None:
+            semaphore = threading.BoundedSemaphore(max_concurrent_requests)
+            _INFERENCE_SEMAPHORES[max_concurrent_requests] = semaphore
+        return semaphore
+
+
 def _get_model_dimension(model: Any) -> int:
     """Read and validate the model's declared vector size."""
     dimension = _read_embedding_dimension(model)
@@ -216,6 +435,13 @@ def _get_active_tokenizer(
     if tokenizer is not None:
         return tokenizer
     try:
+        if settings.provider == "onnxruntime":
+            from tokenizers import Tokenizer
+
+            path = Path(settings.onnx_tokenizer_path or "")
+            if not path.is_file():
+                raise FileNotFoundError("ONNX tokenizer is missing.")
+            return _ONNXTokenizerAdapter(Tokenizer.from_file(str(path)), settings.max_sequence_length)
         return get_tokenizer(
             local_files_only=settings.local_files_only,
             model_name=settings.model_name,
@@ -306,7 +532,7 @@ def generate_embeddings(
     expected_dimension = _get_model_dimension(active_model)
 
     try:
-        with _INFERENCE_LOCK:
+        with _get_inference_semaphore(active_settings.max_concurrent_requests):
             embeddings = active_model.encode(
                 list(texts),
                 batch_size=active_settings.batch_size,

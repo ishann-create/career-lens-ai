@@ -15,7 +15,7 @@ class SavedRecommendation(BaseModel):
 
     id: UUID
     analysis_id: UUID
-    source: Literal["ollama", "rule_based_fallback"]
+    source: Literal["ollama", "groq", "rule_based_fallback"]
     model: str | None
     content_version: int
     created_at: datetime
@@ -55,7 +55,7 @@ class PersistentInterviewSession(BaseModel):
     question_count: int
     generated_question_count: int
     include_answers: bool
-    source: Literal["ollama", "rule_based_fallback"]
+    source: Literal["ollama", "groq", "rule_based_fallback"]
     model: str | None
     status: Literal["in_progress", "completed", "abandoned"]
     current_position: int
@@ -79,9 +79,20 @@ class RecentPreparation(BaseModel):
 
 
 class InterviewGenerationInput(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
     difficulty: Difficulty = "intermediate"
     question_count: int = Field(default=3, ge=1, le=5)
     include_answers: bool = True
+    external_ai_consent: bool = False
+
+
+class RecommendationGenerationInput(BaseModel):
+    """Explicit, per-generation consent for sending minimized data to Groq."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    external_ai_consent: bool = False
 
 
 class InterviewAnswerUpdate(BaseModel):

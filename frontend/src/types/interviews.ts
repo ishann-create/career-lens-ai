@@ -9,6 +9,7 @@ export interface InterviewGenerationRequest {
   difficulty: InterviewDifficulty
   question_count: number
   include_answers: boolean
+  external_ai_consent?: boolean
 }
 
 export interface InterviewQuestion {
@@ -44,7 +45,7 @@ export interface InterviewResponse {
   requested_questions: number
   total_questions: number
   available: boolean
-  source: 'ollama' | 'rule_based_fallback'
+  source: 'ollama' | 'groq' | 'rule_based_fallback'
   model: string
   questions: InterviewQuestion[]
   generation_time_seconds: number | null

@@ -95,6 +95,8 @@ class StructuredGenerationDiagnostics:
 class OllamaService:
     """Synchronous Ollama client; API callers run it in FastAPI's worker pool."""
 
+    provider_source = "ollama"
+
     _semaphore_lock = threading.Lock()
     _semaphores: dict[int, threading.BoundedSemaphore] = {}
 

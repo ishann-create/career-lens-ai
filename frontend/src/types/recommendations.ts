@@ -1,6 +1,7 @@
 import type { MatchAnalysisResponse } from './match'
 
 export interface RecommendationHealth {
+  provider?: 'ollama' | 'groq' | 'rule_based'
   available: boolean
   configured_model: string
   model_available: boolean
@@ -29,7 +30,7 @@ export interface ProjectIdea {
 
 export interface CareerRecommendations {
   available: boolean
-  source: 'ollama' | 'rule_based_fallback'
+  source: 'ollama' | 'groq' | 'rule_based_fallback'
   model: string
   career_assessment: string
   resume_improvements: ResumeImprovement[]

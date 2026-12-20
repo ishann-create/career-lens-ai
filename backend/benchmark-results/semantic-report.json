@@ -2,9 +2,9 @@
   "dataset_case_count": 20,
   "evaluation": {
     "average_similarity_by_relevance": {
-      "partial": 0.40287119824712203,
-      "relevant": 0.6716799986526357,
-      "unrelated": 0.15648633158351968
+      "partial": 0.40287121195458375,
+      "relevant": 0.6716800115136603,
+      "unrelated": 0.15648635957471574
     },
     "case_scores": [
       {
@@ -13,9 +13,9 @@
         "dimension": "equivalent_frontend_terms",
         "relevant_ranked_above_unrelated": true,
         "similarity": {
-          "partial": 0.3970195759036192,
-          "relevant": 0.8242880496582335,
-          "unrelated": 0.13425915093829094
+          "partial": 0.39701937952487687,
+          "relevant": 0.8242880600298007,
+          "unrelated": 0.13425920174061934
         }
       },
       {
@@ -24,9 +24,9 @@
         "dimension": "frontend_short_text",
         "relevant_ranked_above_unrelated": true,
         "similarity": {
-          "partial": 0.09543466305715574,
-          "relevant": 0.5698186783125204,
-          "unrelated": 0.10877677640926538
+          "partial": 0.09543466998015691,
+          "relevant": 0.5698186289236559,
+          "unrelated": 0.10877682961342826
         }
       },
       {
@@ -35,9 +35,9 @@
         "dimension": "backend_paraphrase",
         "relevant_ranked_above_unrelated": true,
         "similarity": {
-          "partial": 0.28124234915974794,
-          "relevant": 0.7754271588022353,
-          "unrelated": 0.02879570093150247
+          "partial": 0.28124233545784555,
+          "relevant": 0.7754271739971618,
+          "unrelated": 0.028795688807711793
         }
       },
       {
@@ -46,9 +46,9 @@
         "dimension": "backend_long_description",
         "relevant_ranked_above_unrelated": true,
         "similarity": {
-          "partial": 0.25287088738355246,
-          "relevant": 0.5403171437256343,
-          "unrelated": 0.1738837221292351
+          "partial": 0.2528708762910518,
+          "relevant": 0.5403171083941866,
+          "unrelated": 0.17388375808516204
         }
       },
       {
@@ -57,9 +57,9 @@
         "dimension": "data_analyst_synonyms",
         "relevant_ranked_above_unrelated": true,
         "similarity": {
-          "partial": 0.281714931566169,
-          "relevant": 0.6276781063734468,
-          "unrelated": 0.14241128823165433
+          "partial": 0.28171491866142195,
+          "relevant": 0.6276779811738582,
+          "unrelated": 0.14241140875387992
         }
       },
       {
@@ -68,9 +68,9 @@
         "dimension": "machine_learning_equivalent_terms",
         "relevant_ranked_above_unrelated": true,
         "similarity": {
-          "partial": 0.43800156764684245,
-          "relevant": 0.6645289398760115,
-          "unrelated": 0.02167912720375013
+          "partial": 0.43800159317574944,
+          "relevant": 0.6645289486740821,
+          "unrelated": 0.021679211649208968
         }
       },
       {
@@ -79,9 +79,9 @@
         "dimension": "devops_paraphrase",
         "relevant_ranked_above_unrelated": true,
         "similarity": {
-          "partial": 0.48693905239400753,
-          "relevant": 0.6103064060831288,
-          "unrelated": 0.02302639367936043
+          "partial": 0.48693906782038476,
+          "relevant": 0.6103064440995195,
+          "unrelated": 0.023026458073743355
         }
       },
       {
@@ -90,9 +90,9 @@
         "dimension": "cloud_keyword_stuffing",
         "relevant_ranked_above_unrelated": true,
         "similarity": {
-          "partial": 0.7253683926371639,
-          "relevant": 0.8036368820258301,
-          "unrelated": 0.6558815036000651
+          "partial": 0.7253683762822717,
+          "relevant": 0.8036369669687944,
+          "unrelated": 0.6558816163822975
         }
       },
       {
@@ -101,9 +101,9 @@
         "dimension": "similar_title_different_responsibilities",
         "relevant_ranked_above_unrelated": true,
         "similarity": {
-          "partial": 0.4596416705386508,
-          "relevant": 0.637433999208946,
-          "unrelated": 0.3760493427574683
+          "partial": 0.4596418056488146,
+          "relevant": 0.63743407230691,
+          "unrelated": 0.37604935349965496
         }
       },
       {
@@ -112,9 +112,9 @@
         "dimension": "similar_title_different_responsibilities",
         "relevant_ranked_above_unrelated": true,
         "similarity": {
-          "partial": 0.4981858034480915,
-          "relevant": 0.5265710560364647,
-          "unrelated": 0.30306881852167766
+          "partial": 0.49818584222908274,
+          "relevant": 0.5265711419084163,
+          "unrelated": 0.303068764040367
         }
       },
       {
@@ -123,9 +123,9 @@
         "dimension": "mobile_equivalent_terms",
         "relevant_ranked_above_unrelated": true,
         "similarity": {
-          "partial": 0.44572347068588675,
-          "relevant": 0.7652131064401329,
-          "unrelated": 0.09295916002044868
+          "partial": 0.44572361895783813,
+          "relevant": 0.7652132214118439,
+          "unrelated": 0.09295913652316627
         }
       },
       {
@@ -134,9 +134,9 @@
         "dimension": "java_language_boundary",
         "relevant_ranked_above_unrelated": true,
         "similarity": {
-          "partial": 0.29029744021010134,
-          "relevant": 0.7183214918207507,
-          "unrelated": 0.08843927515417967
+          "partial": 0.2902974378550457,
+          "relevant": 0.718321530895156,
+          "unrelated": 0.08843920703944118
         }
       },
       {
@@ -145,9 +145,9 @@
         "dimension": "database_synonyms",
         "relevant_ranked_above_unrelated": true,
         "similarity": {
-          "partial": 0.34029208112219395,
-          "relevant": 0.8083215129619233,
-          "unrelated": -0.03260015804484032
+          "partial": 0.3402920767688031,
+          "relevant": 0.8083215289610401,
+          "unrelated": -0.03260011328308831
         }
       },
       {
@@ -156,9 +156,9 @@
         "dimension": "api_integration_paraphrase",
         "relevant_ranked_above_unrelated": true,
         "similarity": {
-          "partial": 0.516864713104545,
-          "relevant": 0.4934793704473871,
-          "unrelated": 0.07550967520371082
+          "partial": 0.5168647066935421,
+          "relevant": 0.4934793722119592,
+          "unrelated": 0.07550973971442335
         }
       },
       {
@@ -167,9 +167,9 @@
         "dimension": "testing_synonyms",
         "relevant_ranked_above_unrelated": true,
         "similarity": {
-          "partial": 0.4312877324837031,
-          "relevant": 0.4573452310455055,
-          "unrelated": 0.011775721504583461
+          "partial": 0.43128775280359183,
+          "relevant": 0.45734523596212223,
+          "unrelated": 0.01177562940109661
         }
       },
       {
@@ -178,9 +178,9 @@
         "dimension": "security_responsibilities",
         "relevant_ranked_above_unrelated": true,
         "similarity": {
-          "partial": 0.2416242135960521,
-          "relevant": 0.7709621334155351,
-          "unrelated": 0.04932131259855153
+          "partial": 0.24162415702059006,
+          "relevant": 0.770962151418357,
+          "unrelated": 0.04932129210824407
         }
       },
       {
@@ -189,9 +189,9 @@
         "dimension": "long_description_noise",
         "relevant_ranked_above_unrelated": true,
         "similarity": {
-          "partial": 0.3649796125731135,
-          "relevant": 0.8131464106031085,
-          "unrelated": 0.14922585239218988
+          "partial": 0.3649798715051819,
+          "relevant": 0.8131464416315014,
+          "unrelated": 0.14922579731740046
         }
       },
       {
@@ -200,9 +200,9 @@
         "dimension": "keyword_stuffing",
         "relevant_ranked_above_unrelated": true,
         "similarity": {
-          "partial": 0.4885495435780999,
-          "relevant": 0.6165070358259015,
-          "unrelated": 0.45232758694657393
+          "partial": 0.4885495158345481,
+          "relevant": 0.6165070110863186,
+          "unrelated": 0.4523277265988581
         }
       },
       {
@@ -211,9 +211,9 @@
         "dimension": "equivalent_cloud_terms",
         "relevant_ranked_above_unrelated": true,
         "similarity": {
-          "partial": 0.518387834249509,
-          "relevant": 0.7548059326988781,
-          "unrelated": 0.17310570269561218
+          "partial": 0.5183878572715603,
+          "relevant": 0.754805959751958,
+          "unrelated": 0.17310579905667992
         }
       },
       {
@@ -222,9 +222,9 @@
         "dimension": "short_vs_long_description",
         "relevant_ranked_above_unrelated": true,
         "similarity": {
-          "partial": 0.5029984296042358,
-          "relevant": 0.6554913276911436,
-          "unrelated": 0.10183067879711477
+          "partial": 0.5029983793093197,
+          "relevant": 0.6554912504665661,
+          "unrelated": 0.10183068637201921
         }
       }
     ],
@@ -247,7 +247,7 @@
     "status": "measured"
   },
   "fixture_source": "manually labeled synthetic comparison groups",
-  "generated_at_utc": "2026-12-20T08:24:34.703524+00:00",
+  "generated_at_utc": "2026-12-20T16:05:31.858279+00:00",
   "limitations": [
     "Cosine similarity is evaluated for ranking only; no universal acceptance threshold is implied.",
     "The small synthetic set does not establish performance on real resumes or job descriptions."

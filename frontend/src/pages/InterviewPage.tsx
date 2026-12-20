@@ -1,3 +1,4 @@
+import { useState } from 'react'
 import { ArrowLeft, MessageSquareText } from 'lucide-react'
 import { Link } from 'react-router-dom'
 import { Alert, Card, CardContent } from '../components/ui'
@@ -9,6 +10,7 @@ import { WorkspaceEmptyState } from '../components/workspace/WorkspaceEmptyState
 import { useAnalysis } from '../context/useAnalysis'
 
 function InterviewPage() {
+  const [externalAiConsent, setExternalAiConsent] = useState(false)
   const {
     result,
     interviewInputAvailable,
@@ -67,7 +69,7 @@ function InterviewPage() {
 
   function handleRegenerate() {
     if (hasSessionProgress && !window.confirm('If new questions are generated, your current typed answers and practice marks will be replaced. Continue?')) return
-    void generateInterview()
+    void generateInterview(externalAiConsent)
   }
 
   function handleStartNewSession() {
@@ -111,6 +113,8 @@ function InterviewPage() {
       )}
       {!interviewInputAvailable && <Alert variant="warning" title="Original analysis inputs are unavailable">Run a new analysis to create an interview session.</Alert>}
 
+      <label className="flex items-start gap-3 rounded-control border border-border bg-white p-4 text-sm text-heading"><input type="checkbox" checked={externalAiConsent} disabled={isBusy} onChange={(event) => setExternalAiConsent(event.currentTarget.checked)} className="mt-0.5 size-4 accent-indigo-700"/><span>Allow Groq to process minimized career data if Groq is configured.<span className="mt-1 block text-xs leading-5 text-secondary">Only role category and selected skill topics/classifications are sent; resume text, job description and practice answers are excluded. Without consent, Groq selection uses deterministic questions.</span></span></label>
+
       {canPractice && interviewView === 'summary' && interviewResponse ? (
         <InterviewSummary
           response={interviewResponse}
@@ -153,7 +157,7 @@ function InterviewPage() {
           onDifficultyChange={setInterviewDifficulty}
           onQuestionCountChange={setInterviewQuestionCount}
           onIncludeAnswersChange={setIncludeInterviewAnswers}
-          onGenerate={() => void generateInterview()}
+          onGenerate={() => void generateInterview(externalAiConsent)}
         />
       )}
     </section>

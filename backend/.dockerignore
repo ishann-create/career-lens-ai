@@ -1,0 +1,42 @@
+# Credentials and local configuration (injected at runtime by the host).
+.env
+.env.*
+!.env.example
+!.env.production.example
+*.pem
+*.key
+*.p12
+*.pfx
+
+# Python environments, caches, and generated artifacts.
+.venv/
+.venv-cloud/
+venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+models_cache/
+benchmark-results/
+test_failures.log
+*.log
+
+# Tests and synthetic fixture/report material are not needed by the API image.
+tests/
+benchmarks/
+
+# Private documents and local data.
+uploads/
+private_data/
+resumes/
+*.db
+*.sqlite3
+
+# Repository and editor metadata.
+.git/
+.github/
+.vscode/
+.idea/
+Thumbs.db
+.DS_Store

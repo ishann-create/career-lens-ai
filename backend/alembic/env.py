@@ -43,7 +43,7 @@ def run_migrations_offline() -> None:
         settings = get_database_settings()
     if not isinstance(settings, DatabaseSettings):
         raise RuntimeError("Alembic received invalid injected database settings.")
-    database_url: URL = create_database_url(settings)
+    database_url: URL = create_database_url(settings, prefer_direct=True)
     context.configure(
         url=database_url.render_as_string(hide_password=True),
         target_metadata=target_metadata,

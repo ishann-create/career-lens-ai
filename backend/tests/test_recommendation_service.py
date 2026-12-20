@@ -86,6 +86,19 @@ def test_success_preserves_python_score_and_required_preferred_classification():
     assert service.input["overall_match_score"] == 75.0
 
 
+def test_groq_service_is_labeled_as_groq_without_changing_score_or_gap_metadata():
+    class GroqFake(FakeService):
+        provider_source = "groq"
+
+    result = generate_recommendations(match(), gaps(), GroqFake(generated()))
+    assert result.available is True
+    assert result.source == "groq"
+    assert result.generation_time_seconds == 1.23
+    assert {item.skill: item.requirement_type for item in result.learning_roadmap} == {
+        "PostgreSQL": "required", "Docker": "required", "AWS": "preferred",
+    }
+
+
 def test_unsupported_skill_reference_uses_labeled_fallback():
     result = generate_recommendations(match(), gaps(), FakeService(generated("Kubernetes")))
     assert result.available is False
@@ -93,6 +106,31 @@ def test_unsupported_skill_reference_uses_labeled_fallback():
     assert result.validation_status == "fallback"
     labels = {item.skill: item.requirement_type for item in result.learning_roadmap}
     assert labels["AWS"] == "preferred"
+
+
+def test_declining_groq_consent_uses_rule_based_recommendations(monkeypatch):
+    from app.ai import generation_provider
+
+    monkeypatch.setattr(generation_provider, "configured_provider", lambda: "groq")
+    result = generate_recommendations(match(), gaps(), external_ai_consent=False)
+    assert result.available is False
+    assert result.source == "rule_based_fallback"
+    assert result.model == "external consent required"
+
+
+def test_groq_rate_limit_keeps_fallback_source_and_safe_cooldown_status():
+    from app.ai.groq_service import GroqServiceError
+
+    class RateLimited(FakeService):
+        provider_source = "groq"
+
+        def generate(self, data):
+            raise GroqServiceError("safe", diagnostic_code="rate_limited")
+
+    result = generate_recommendations(match(), gaps(), RateLimited(None))
+    assert result.available is False
+    assert result.source == "rule_based_fallback"
+    assert result.validation_status == "fallback_rate_limited"
 
 
 def test_conflicting_required_preferred_claim_uses_fallback():

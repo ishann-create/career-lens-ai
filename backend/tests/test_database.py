@@ -16,6 +16,8 @@ from app.main import app
 def valid_settings(**overrides):
     values = {
         "app_env": "test",
+        "database_url": None,
+        "database_direct_url": None,
         "db_host": "localhost",
         "db_port": 5432,
         "db_name": "career_lens_test",
@@ -45,6 +47,127 @@ def test_url_uses_psycopg3_and_masks_password():
     assert "special:/?# password" not in str(url)
 
 
+def test_database_url_normalizes_standard_postgres_url_and_preserves_options():
+    settings = valid_settings(
+        database_url=(
+            "postgres://synthetic_user:p%40ss%3Aword@db.example.test:5432/appdb"
+            "?channel_binding=require&application_name=career-lens-test"
+        )
+    )
+
+    url = db_session.create_database_url(settings)
+
+    assert url.drivername == "postgresql+psycopg"
+    assert url.password == "p@ss:word"
+    assert url.query["channel_binding"] == "require"
+    assert url.query["application_name"] == "career-lens-test"
+    assert "p@ss:word" not in str(url)
+
+
+def test_local_database_configuration_remains_supported():
+    settings = valid_settings()
+    url = db_session.create_database_url(settings)
+
+    assert url.host == "localhost"
+    assert url.database == "career_lens_test"
+    assert url.query == {}
+
+
+def test_production_neon_url_requires_verified_tls_and_accepts_ca_file():
+    settings = valid_settings(
+        app_env="production",
+        database_url=(
+            "postgresql://synthetic_user:synthetic-secret@ep-test.neon.tech/appdb"
+            "?channel_binding=require"
+        ),
+        db_sslrootcert="C:/synthetic/ca.pem",
+    )
+
+    url = db_session.create_database_url(settings)
+
+    assert url.query["sslmode"] == "verify-full"
+    assert url.query["sslrootcert"] == "C:/synthetic/ca.pem"
+    assert url.query["channel_binding"] == "require"
+
+
+def test_production_neon_rejects_unverified_tls():
+    settings = valid_settings(
+        app_env="production",
+        database_url=(
+            "postgresql://synthetic_user:synthetic-secret@ep-test.neon.tech/appdb"
+            "?sslmode=require"
+        ),
+    )
+
+    with pytest.raises(ValueError, match="verify-full"):
+        db_session.create_database_url(settings)
+
+
+def test_production_neon_rejects_ambiguous_tls_query_values():
+    settings = valid_settings(
+        app_env="production",
+        database_url=(
+            "postgresql://synthetic_user:synthetic-secret@ep-test.neon.tech/appdb"
+            "?sslmode=require&sslmode=verify-full"
+        ),
+    )
+
+    with pytest.raises(ValueError, match="ambiguous TLS"):
+        db_session.create_database_url(settings)
+
+
+def test_missing_database_target_is_rejected_without_setting_defaults():
+    from pydantic import ValidationError
+
+    with pytest.raises(ValidationError):
+        DatabaseSettings(
+            _env_file=None,
+            app_env="production",
+            database_url=None,
+            database_direct_url=None,
+            db_schema="career_lens",
+        )
+
+
+def test_direct_url_is_selected_only_when_requested_for_migrations():
+    settings = valid_settings(
+        database_url="postgresql://app_user:app-pass@pooler.example.test/appdb",
+        database_direct_url="postgresql://migration_user:migration-pass@direct.example.test/appdb",
+    )
+
+    assert db_session.create_database_url(settings).host == "pooler.example.test"
+    direct_url = db_session.create_database_url(settings, prefer_direct=True)
+    assert direct_url.host == "direct.example.test"
+
+
+def test_neon_application_pool_is_capped_without_changing_local_pool_defaults(monkeypatch):
+    captured = {}
+
+    class EngineStub:
+        def execution_options(self, **_options):
+            return self
+
+    def capture_engine(url, **kwargs):
+        captured["url"] = url
+        captured.update(kwargs)
+        return EngineStub()
+
+    monkeypatch.setattr(db_session, "create_engine", capture_engine)
+    neon_settings = valid_settings(
+        app_env="production",
+        database_url="postgresql://synthetic:secret@ep-test.neon.tech/appdb",
+    )
+
+    db_session._create_engine(neon_settings)
+    assert captured["pool_size"] == 2
+    assert captured["max_overflow"] == 1
+
+    local_settings = valid_settings()
+    db_session._create_engine(local_settings)
+    assert captured["pool_size"] == local_settings.db_pool_size == 5
+    assert captured["max_overflow"] == local_settings.db_max_overflow == 5
+
+
 def test_get_database_settings_uses_env_before_dotenv(monkeypatch, tmp_path):
     dotenv_path = tmp_path / ".env"
     dotenv_path.write_text(
@@ -61,6 +184,10 @@ def test_get_database_settings_uses_env_before_dotenv(monkeypatch, tmp_path):
         "DB_USER",
         "DB_PASSWORD",
         "DB_SCHEMA",
+        "DATABASE_URL",
+        "DATABASE_DIRECT_URL",
+        "DB_SSLMODE",
+        "DB_SSLROOTCERT",
     ):
         monkeypatch.delenv(name, raising=False)
     monkeypatch.setenv("DB_HOST", "environment-host")
@@ -83,6 +210,10 @@ def test_missing_required_settings_raise_sanitized_error(monkeypatch):
         "DB_USER",
         "DB_PASSWORD",
         "DB_SCHEMA",
+        "DATABASE_URL",
+        "DATABASE_DIRECT_URL",
+        "DB_SSLMODE",
+        "DB_SSLROOTCERT",
     ):
         monkeypatch.delenv(name, raising=False)
 

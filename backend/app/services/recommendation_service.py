@@ -3,7 +3,13 @@
 from typing import Any
 import re
 
-from app.ai.ollama_service import OllamaService, OllamaServiceError, OllamaSettings
+from app.ai.ollama_service import OllamaServiceError
+from app.ai.generation_provider import (
+    GuidanceGenerationService,
+    create_guidance_service,
+    selected_model,
+)
+from app.ai.privacy import role_category
 from app.schemas.recommendation import (
     LearningRoadmapItem,
     ProjectIdea,
@@ -18,9 +24,9 @@ def _bounded(values: list[str], maximum: int = 20) -> list[str]:
 
 
 def build_allowlisted_input(match: Any, gaps: dict[str, Any], context_chars: int = 10000) -> dict[str, Any]:
-    """Build the only matching data sent to Ollama; raw resume/job text is excluded."""
+    """Build minimized data; raw resume, job description and title are excluded."""
     data = {
-        "target_job_title": (match.job_title or "Unspecified role")[:120],
+        "role_category": role_category(match.job_title),
         "overall_match_score": match.overall_score,
         "score_status": match.score_status,
         "matched_required_skills": _bounded(match.matched_required_skills),
@@ -39,7 +45,6 @@ def build_allowlisted_input(match: Any, gaps: dict[str, Any], context_chars: int
         largest = max((key for key, value in data.items() if isinstance(value, list) and value),
                       key=lambda key: len(data[key]), default=None)
         if largest is None:
-            data["target_job_title"] = data["target_job_title"][:40]
             break
         data[largest] = data[largest][:-1]
     return data
@@ -117,14 +122,19 @@ def _fallback(match: Any, gaps: dict[str, Any], model: str) -> RecommendationsRe
     )
 
 
-def generate_recommendations(match: Any, gaps: dict[str, Any], service: OllamaService | None = None) -> RecommendationsResponse:
+def generate_recommendations(
+    match: Any, gaps: dict[str, Any], service: GuidanceGenerationService | None = None,
+    external_ai_consent: bool = False,
+) -> RecommendationsResponse:
     """Generate bounded content while validating all model skill references."""
     active_service = service
     try:
-        active_service = active_service or OllamaService()
+        active_service = active_service or create_guidance_service(external_ai_consent)
     except Exception:
-        return _fallback(match, gaps, "unavailable")
-    settings: OllamaSettings = active_service.settings
+        return _fallback(match, gaps, selected_model(external_ai_consent))
+    if active_service is None:
+        return _fallback(match, gaps, selected_model(external_ai_consent))
+    settings = active_service.settings
     fallback = _fallback(match, gaps, settings.model)
     try:
         input_budget = max(1000, (settings.num_ctx - settings.num_predict - 600) * 2)
@@ -152,12 +162,20 @@ def generate_recommendations(match: Any, gaps: dict[str, Any], service: OllamaSe
                 canonical_skills.append(canonical)
             projects.append(ProjectIdea(title=project.title, description=project.description, skills=canonical_skills))
         return RecommendationsResponse(
-            available=True, source="ollama", model=settings.model,
+            available=True, source=getattr(active_service, "provider_source", "ollama"), model=settings.model,
             career_assessment=generated.career_assessment,
             resume_improvements=generated.resume_improvements,
             learning_roadmap=_roadmap(gaps, actions), project_ideas=projects,
             generation_time_seconds=generated_result.duration_seconds,
             validation_status="validated",
         )
-    except Exception:
+    except Exception as error:
+        safe_failure_codes = {
+            "connection_failure", "timeout", "rate_limited", "provider_error",
+            "truncated", "invalid_json", "schema_mismatch", "empty_response",
+            "invalid_response", "question_validation_failed",
+        }
+        failure_code = getattr(error, "diagnostic_code", None)
+        if getattr(active_service, "provider_source", None) == "groq" and failure_code in safe_failure_codes:
+            return fallback.model_copy(update={"validation_status": f"fallback_{failure_code}"})
         return fallback

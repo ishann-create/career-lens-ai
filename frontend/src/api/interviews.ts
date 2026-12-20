@@ -90,8 +90,8 @@ export function isInterviewResponse(value: unknown): value is InterviewResponse 
     && Number.isInteger(value.total_questions) && Number(value.total_questions) >= 1 && Number(value.total_questions) <= 5
     && Number(value.total_questions) <= Number(value.requested_questions)
     && typeof value.available === 'boolean'
-    && (value.source === 'ollama' || value.source === 'rule_based_fallback')
-    && value.available === (value.source === 'ollama')
+    && (value.source === 'ollama' || value.source === 'groq' || value.source === 'rule_based_fallback')
+    && value.available === (value.source === 'ollama' || value.source === 'groq')
     && isString(value.model)
     && questions.length === value.total_questions
     && questions.every(isInterviewQuestion)
@@ -144,6 +144,7 @@ export async function generateInterviewQuestions(
   formData.append('difficulty', request.difficulty)
   formData.append('question_count', String(request.question_count))
   formData.append('include_answers', String(request.include_answers))
+  formData.append('external_ai_consent', String(request.external_ai_consent ?? false))
 
   try {
     await getAuthenticationCsrfToken()

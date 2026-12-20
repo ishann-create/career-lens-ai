@@ -134,6 +134,59 @@ def test_success_uses_selected_difficulty_and_sequential_python_metadata(difficu
     assert result.diagnostics.question_validation_status == "passed"
 
 
+def test_groq_interview_provider_is_labeled_and_title_is_reduced_to_category():
+    class GroqFake(FakeOllama):
+        provider_source = "groq"
+
+    generated = GroqFake()
+    result = generate_interview_questions(matched_result(), service=generated, gaps=gap_result())
+    assert result.available is True
+    assert result.source == "groq"
+    prompt_data = json.loads(generated.call["prompt"].split("DATA: ", 1)[1])
+    assert prompt_data["role_category"] == "software_engineering"
+    assert "Python Backend Developer" not in generated.call["prompt"]
+
+
+def test_declining_groq_consent_uses_deterministic_questions(monkeypatch):
+    from app.ai import generation_provider
+
+    monkeypatch.setattr(generation_provider, "configured_provider", lambda: "groq")
+    result = generate_interview_questions(
+        matched_result(), question_count=2, gaps=gap_result(), external_ai_consent=False
+    )
+    assert result.available is False
+    assert result.source == "rule_based_fallback"
+    assert len(result.questions) == 2
+    assert result.diagnostics.fallback_reason == "external_consent_required"
+
+
+def test_groq_rate_limit_reports_a_safe_cooldown_reason():
+    from app.ai.groq_service import GroqServiceError
+
+    result = generate_interview_questions(
+        matched_result(), question_count=1,
+        service=FakeOllama(failure=GroqServiceError("safe", diagnostic_code="rate_limited")),
+        gaps=gap_result(),
+    )
+    assert result.source == "rule_based_fallback"
+    assert "rate limited" in (result.diagnostics.fallback_reason or "")
+
+
+def test_groq_connection_failure_does_not_report_ollama_as_the_failed_provider():
+    from app.ai.groq_service import GroqServiceError
+
+    result = generate_interview_questions(
+        matched_result(), question_count=1,
+        service=FakeOllama(failure=GroqServiceError("safe", diagnostic_code="connection_failure")),
+        gaps=gap_result(),
+    )
+    assert result.source == "rule_based_fallback"
+    assert result.diagnostics.fallback_reason == (
+        "Groq could not be reached. Deterministic interview questions are shown."
+    )
+    assert "Ollama" not in (result.diagnostics.fallback_reason or "")
+
+
 def test_topic_plan_includes_matched_and_missing_required_when_possible():
     topics = plan_interview_topics(matched_result(), "intermediate", 3, gap_result())
     assert topics[0].skill == "Python" and topics[0].skill_status == "matched"

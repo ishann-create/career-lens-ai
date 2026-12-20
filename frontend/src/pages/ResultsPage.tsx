@@ -36,7 +36,7 @@ function ResultsPage() {
   const recommendationOptions: PdfRecommendationOption[] = recommendationResult
     ? [{
         id: 'current-recommendations',
-        label: recommendationResult.recommendations.source === 'ollama' ? 'Latest · Ollama' : 'Latest · Rule-based',
+        label: recommendationResult.recommendations.source === 'groq' ? 'Latest · Groq' : recommendationResult.recommendations.source === 'ollama' ? 'Latest · Ollama' : 'Latest · Rule-based',
         recommendations: recommendationResult.recommendations,
       }]
     : []

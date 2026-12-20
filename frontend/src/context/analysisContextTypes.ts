@@ -40,12 +40,12 @@ export interface AnalysisContextValue {
   clearRequestError: () => void
   setGapReviewed: (gapId: string, reviewed: boolean) => void
   resetReviewedGaps: () => void
-  generateRecommendations: () => Promise<boolean>
+  generateRecommendations: (externalAiConsent?: boolean) => Promise<boolean>
   cancelRecommendationGeneration: () => void
   setInterviewDifficulty: (difficulty: InterviewDifficulty) => void
   setInterviewQuestionCount: (count: number) => void
   setIncludeInterviewAnswers: (include: boolean) => void
-  generateInterview: () => Promise<boolean>
+  generateInterview: (externalAiConsent?: boolean) => Promise<boolean>
   cancelInterviewGeneration: () => void
   setInterviewView: (view: InterviewView) => void
   setInterviewCurrentIndex: (index: number) => void

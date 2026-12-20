@@ -36,6 +36,7 @@ function RecommendationsPage() {
     cancelRecommendationGeneration,
   } = useAnalysis()
   const [copyMessage, setCopyMessage] = useState<string | null>(null)
+  const [externalAiConsent, setExternalAiConsent] = useState(false)
   const isLoading = recommendationStatus === 'checking' || recommendationStatus === 'generating'
   const recommendations = recommendationResult?.recommendations
 
@@ -99,6 +100,7 @@ function RecommendationsPage() {
         </CardContent>
       </Card>
       <p className="-mt-4 text-xs leading-5 text-secondary">The match estimate is calculated by the backend and is not a hiring prediction. Recommendations do not change your score or skill classifications.</p>
+      <label className="flex items-start gap-3 rounded-control border border-border bg-white p-4 text-sm text-heading"><input type="checkbox" checked={externalAiConsent} onChange={(event) => setExternalAiConsent(event.currentTarget.checked)} className="mt-0.5 size-4 accent-indigo-700"/><span>Allow Groq to process minimized career data if Groq is the configured provider.<span className="mt-1 block text-xs leading-5 text-secondary">Only a broad role category, match scores, skill names and skill-gap guidance are sent. Resume text, job description and answers are excluded. Leave unchecked for deterministic guidance when Groq is selected.</span></span></label>
 
       {!recommendationInputAvailable && (
         <Alert variant="warning" title="Original analysis inputs are unavailable">
@@ -107,16 +109,16 @@ function RecommendationsPage() {
       )}
 
       {recommendationHealth?.ready && recommendationStatus === 'checking' && (
-        <p className="text-sm text-secondary" role="status">Local recommendation service is ready.</p>
+        <p className="text-sm text-secondary" role="status">{recommendationHealth.provider === 'groq' ? 'Groq is configured and external calls require your consent.' : recommendationHealth.provider === 'rule_based' ? 'Deterministic guidance is selected.' : 'Local recommendation service is ready.'}</p>
       )}
       {recommendationHealthFailed && isLoading && (
         <Alert variant="information" title="Availability could not be confirmed">
-          The request will continue; the backend can still return rule-based guidance if local AI is unavailable.
+          The request will continue; deterministic guidance remains available if the selected provider is not ready.
         </Alert>
       )}
       {recommendationHealth && !recommendationHealth.ready && isLoading && (
-        <Alert variant="warning" title="Local AI may be unavailable">
-          Continuing with the request. The backend may return rule-based guidance instead.
+            <Alert variant="warning" title="The selected AI provider may be unavailable">
+              Continuing with the request. The backend may return deterministic guidance instead.
         </Alert>
       )}
 
@@ -143,9 +145,9 @@ function RecommendationsPage() {
       )}
 
       {!recommendationResult && recommendationInputAvailable && !isLoading && (
-        <div className="flex flex-col items-start gap-3 border-t border-border pt-5 sm:flex-row sm:items-center sm:justify-between">
+        <div className="grid gap-3 border-t border-border pt-5">
           <p className="max-w-xl text-sm leading-6 text-secondary">Recommendations use the same resume and job details as this analysis. Generation starts only when you choose the action.</p>
-          <Button loading={isLoading} onClick={() => { setCopyMessage(null); void generateRecommendations() }} trailingIcon={<ArrowRight aria-hidden="true" className="size-4" />}>
+          <Button loading={isLoading} onClick={() => { setCopyMessage(null); void generateRecommendations(externalAiConsent) }} trailingIcon={<ArrowRight aria-hidden="true" className="size-4" />}>
             Generate recommendations
           </Button>
         </div>
@@ -156,14 +158,14 @@ function RecommendationsPage() {
           <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border pb-4">
             <div className="flex flex-wrap items-center gap-2">
               <Badge variant={recommendations.source === 'rule_based_fallback' ? 'warning' : 'success'}>
-                {recommendations.available && recommendations.source === 'ollama' ? 'AI-generated guidance' : 'Rule-based guidance'}
+                {recommendations.source === 'groq' ? 'Groq AI guidance' : recommendations.source === 'ollama' ? 'Ollama AI guidance' : 'Rule-based guidance'}
               </Badge>
               {recommendationStatus === 'partial' && <Badge variant="neutral">Partial output</Badge>}
               {recommendations.generation_time_seconds !== null && <span className="text-xs text-muted">Generated in {recommendations.generation_time_seconds.toFixed(1)} seconds</span>}
             </div>
             <div className="flex flex-wrap gap-2">
               <Button variant="outline" icon={<Clipboard aria-hidden="true" className="size-4" />} onClick={() => void handleCopy()}>Copy guidance</Button>
-              {!isLoading && recommendationInputAvailable && <Button variant="secondary" trailingIcon={<ArrowRight aria-hidden="true" className="size-4" />} onClick={() => { setCopyMessage(null); void generateRecommendations() }}>Regenerate</Button>}
+              {!isLoading && recommendationInputAvailable && <Button variant="secondary" trailingIcon={<ArrowRight aria-hidden="true" className="size-4" />} onClick={() => { setCopyMessage(null); void generateRecommendations(externalAiConsent) }}>Regenerate</Button>}
             </div>
           </div>
 
@@ -173,8 +175,8 @@ function RecommendationsPage() {
               These suggestions were produced by deterministic backend rules, not Ollama. Review them before acting.
             </Alert>
           )}
-          {recommendations.available && recommendations.source === 'ollama' && (
-            <p className="text-xs leading-5 text-secondary">AI-generated suggestions are based on the analysis inputs. Review them for fit and accuracy before acting.</p>
+          {recommendations.available && recommendations.source !== 'rule_based_fallback' && (
+            <p className="text-xs leading-5 text-secondary">Generated by {recommendations.source === 'groq' ? 'Groq' : 'local Ollama'}. Review suggestions for fit and accuracy before acting.</p>
           )}
           {recommendationResult.warnings.length > 0 && (
             <div className="grid gap-2">

@@ -44,6 +44,9 @@ personalized career improvement recommendations.
 - Qwen2.5
 - Scikit-learn
 
+Provider settings, Groq consent behavior and the synthetic demo are documented
+in [AI provider configuration](docs/ai-provider-configuration.md).
+
 ### Database
 - PostgreSQL
 
@@ -62,6 +65,8 @@ and the [production readiness checklist](docs/production-readiness.md) for
 configuration and release gates.
 The cloud-specific deployment review is in
 [cloud deployment readiness](docs/cloud-deployment-readiness.md).
+For the production container build, runtime configuration, health probes and
+separate migration procedure, see the [Docker deployment guide](docs/docker-deployment.md).
 
 ## Authentication and CSRF
 

@@ -11,6 +11,7 @@ venv/
 .env.*
 !.env.example
 !.env.test.example
+!.env.production.example
 
 # Private keys and credential bundles
 *.pem
@@ -46,3 +47,9 @@ models_cache/
 .DS_Store
 Thumbs.db
 /backend/test_failures.log
+
+# Cloud testing environment
+.venv-cloud/
+
+# Generated embedding diagnostics
+/backend/benchmark-results/embedding-provider-comparison.json

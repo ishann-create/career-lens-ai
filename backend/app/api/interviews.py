@@ -38,6 +38,7 @@ async def generate_interview(
     difficulty: Annotated[Literal["beginner", "intermediate", "advanced"], Form()] = "intermediate",
     question_count: Annotated[int, Form(ge=1, le=5)] = 3,
     include_answers: Annotated[bool, Form()] = True,
+    external_ai_consent: Annotated[bool, Form()] = False,
 ) -> InterviewResponse:
     """Parse and match one resume once, then generate bounded interview practice."""
     try:
@@ -61,12 +62,12 @@ async def generate_interview(
         analyze_resume_job_match, resume, job.job_description, job.job_title
     )
     gaps = await run_in_threadpool(analyze_skill_gaps, match)
+    if external_ai_consent:
+        return await run_in_threadpool(
+            generate_interview_questions,
+            match, difficulty, question_count, include_answers, None, gaps,
+            external_ai_consent=True,
+        )
     return await run_in_threadpool(
-        generate_interview_questions,
-        match,
-        difficulty,
-        question_count,
-        include_answers,
-        None,
-        gaps,
+        generate_interview_questions, match, difficulty, question_count, include_answers, None, gaps
     )

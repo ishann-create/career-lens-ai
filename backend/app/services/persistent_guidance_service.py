@@ -58,9 +58,9 @@ def save_recommendation(
     warnings: list[str],
 ) -> SavedRecommendation:
     """Persist a validated result as a new immutable recommendation version."""
-    if response.source not in {"ollama", "rule_based_fallback"}:
+    if response.source not in {"ollama", "groq", "rule_based_fallback"}:
         raise ValueError("Unsupported recommendation source.")
-    if response.available != (response.source == "ollama"):
+    if response.available != (response.source in {"ollama", "groq"}):
         raise ValueError("Recommendation provenance is inconsistent.")
     try:
         _owned_analysis(session, analysis_id, owner_id)
@@ -108,7 +108,7 @@ def _recommendation_dto(row: Recommendation) -> SavedRecommendation:
         content = RecommendationsResponse.model_validate(row.content)
         if (
             content.source != row.generation_source
-            or content.available != (row.generation_source == "ollama")
+            or content.available != (row.generation_source in {"ollama", "groq"})
         ):
             raise ValueError("Source mismatch")
         return SavedRecommendation(

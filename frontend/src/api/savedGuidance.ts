@@ -5,13 +5,13 @@ import { apiClient, apiGet, getRateLimitMessage } from './client'
 export interface SavedRecommendation {
   id: string
   analysis_id: string
-  source: 'ollama' | 'rule_based_fallback'
+  source: 'ollama' | 'groq' | 'rule_based_fallback'
   model: string | null
   content_version: number
   created_at: string
   recommendations: {
     available: boolean
-    source: 'ollama' | 'rule_based_fallback'
+    source: 'ollama' | 'groq' | 'rule_based_fallback'
     model: string
     career_assessment: string
     resume_improvements: { suggestion: string; rationale: string }[]
@@ -30,7 +30,7 @@ export interface PersistentInterviewSession {
   question_count: number
   generated_question_count: number
   include_answers: boolean
-  source: 'ollama' | 'rule_based_fallback'
+  source: 'ollama' | 'groq' | 'rule_based_fallback'
   model: string | null
   status: 'in_progress' | 'completed' | 'abandoned'
   current_position: number
@@ -106,8 +106,8 @@ export async function fetchRecentPreparation(signal?: AbortSignal): Promise<Rece
   catch (error: unknown) { throw errorMessage(error) }
 }
 
-export async function generateSavedRecommendations(analysisId: string, signal?: AbortSignal): Promise<SavedRecommendation> {
-  return mutation('post', `api/v1/analyses/${encodeURIComponent(analysisId)}/recommendations`, undefined, signal)
+export async function generateSavedRecommendations(analysisId: string, signal?: AbortSignal, externalAiConsent = false): Promise<SavedRecommendation> {
+  return mutation('post', `api/v1/analyses/${encodeURIComponent(analysisId)}/recommendations`, { external_ai_consent: externalAiConsent }, signal)
 }
 
 export async function deleteSavedRecommendation(id: string): Promise<void> {
@@ -119,7 +119,7 @@ export async function listSavedInterviews(analysisId: string, signal?: AbortSign
   catch (error: unknown) { throw errorMessage(error) }
 }
 
-export async function createSavedInterview(analysisId: string, input: { difficulty: string; question_count: number; include_answers: boolean }, signal?: AbortSignal): Promise<PersistentInterviewSession> {
+export async function createSavedInterview(analysisId: string, input: { difficulty: string; question_count: number; include_answers: boolean; external_ai_consent?: boolean }, signal?: AbortSignal): Promise<PersistentInterviewSession> {
   return mutation('post', `api/v1/analyses/${encodeURIComponent(analysisId)}/interview-sessions`, input, signal)
 }
 

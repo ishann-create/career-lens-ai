@@ -76,6 +76,7 @@ export function InterviewSetup({
             </span>
           </label>
 
+
           <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border pt-4">
             <p className="max-w-lg text-xs leading-5 text-secondary">Your practice answers stay in this browser session and are not sent to the backend.</p>
             <Button disabled={!canGenerate || busy} onClick={onGenerate} trailingIcon={<ArrowRight aria-hidden="true" className="size-4" />}>

@@ -14,7 +14,7 @@ from app.db.session import create_database_url
 def create_migration_engine(settings: DatabaseSettings) -> Engine:
     """Create a short-lived, non-pooled engine for migration commands."""
     return create_engine(
-        create_database_url(settings),
+        create_database_url(settings, prefer_direct=True),
         poolclass=NullPool,
         echo=False,
         hide_parameters=True,
@@ -31,6 +31,13 @@ def validate_migration_database(
     settings: DatabaseSettings,
 ) -> None:
     """Refuse migrations unless the expected database role and schema are active."""
+    expected_url = create_database_url(settings, prefer_direct=True)
+    if settings.database_url is not None or settings.database_direct_url is not None:
+        expected_database = expected_url.database
+        expected_user = expected_url.username
+    else:
+        expected_database = settings.db_name
+        expected_user = settings.db_user
     try:
         row = connection.execute(
             text(
@@ -47,8 +54,8 @@ def validate_migration_database(
         ) from None
 
     if (
-        row["database_name"] != settings.db_name
-        or row["application_user"] != settings.db_user
+        row["database_name"] != expected_database
+        or row["application_user"] != expected_user
         or row["schema_name"] != settings.db_schema
         or row["schema_usage"] is not True
         or row["schema_create"] is not True

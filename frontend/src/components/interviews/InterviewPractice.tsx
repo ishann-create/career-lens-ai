@@ -76,8 +76,8 @@ export function InterviewPractice({
     <div className="grid min-w-0 gap-5">
       <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border pb-4">
         <div className="flex flex-wrap items-center gap-2">
-          <Badge variant={response.available && response.source === 'ollama' ? 'success' : 'warning'}>
-            {response.available && response.source === 'ollama' ? 'AI-generated questions' : 'Rule-based practice questions'}
+          <Badge variant={response.available && response.source !== 'rule_based_fallback' ? 'success' : 'warning'}>
+            {response.source === 'groq' ? 'Groq-generated questions' : response.source === 'ollama' ? 'Ollama-generated questions' : 'Rule-based practice questions'}
           </Badge>
           <Badge variant="neutral">{response.difficulty[0].toUpperCase() + response.difficulty.slice(1)}</Badge>
           <span className="text-xs tabular-nums text-secondary">Question {currentIndex + 1} of {questionCount}</span>
@@ -87,7 +87,7 @@ export function InterviewPractice({
 
       {response.source === 'rule_based_fallback' && (
         <div className="rounded-control border border-amber-200 bg-warning-background px-4 py-3 text-sm leading-6 text-warning">
-          Local AI generation was unavailable or its response could not be validated. These are deterministic practice questions.
+          AI generation was unavailable, not selected, or declined. These are deterministic practice questions.
         </div>
       )}
       {response.warnings.length > 0 && (
@@ -151,7 +151,7 @@ export function InterviewPractice({
                     {answerVisible && (
                       <div id={sampleAnswerId} className="mt-1 rounded-control border border-border bg-subtle/40 p-3.5">
                         <pre className="max-h-80 overflow-x-auto whitespace-pre-wrap break-words font-sans text-sm leading-6 text-secondary">{question.sample_answer}</pre>
-                        <p className="mt-3 text-xs leading-5 text-muted">{response.source === 'ollama' ? 'AI-generated sample answers may contain mistakes. Review them before relying on them.' : 'These deterministic sample answers are examples. Adapt them to your own understanding.'}</p>
+                        <p className="mt-3 text-xs leading-5 text-muted">{response.source !== 'rule_based_fallback' ? 'AI-generated sample answers may contain mistakes. Review them before relying on them.' : 'These deterministic sample answers are examples. Adapt them to your own understanding.'}</p>
                       </div>
                     )}
                   </div>
