@@ -18,7 +18,16 @@ if TYPE_CHECKING:
     from app.ai.embedding_service import DocumentEmbeddingResult
 
 
+_QUALIFICATION_ROW = re.compile(
+    r"^(?:(?:strong|solid|proven|practical|hands-on|professional|working|good|excellent|basic)\s+)*"
+    r"(?:(?:\d+\+?\s+years?\s+(?:of\s+)?)?experience|proficiency|knowledge|"
+    r"understanding|familiarity|expertise|proficient|skilled|ability to|comfortable with)\b",
+    re.I,
+)
 _REQUIRED_HEADING = re.compile(
+    r"^(?:what you(?:['’]ll| will) (?:bring|need)|what we(?:['’]re| are) looking for|"
+    r"what we are looking for in you|basic qualifications|key requirements|"
+    r"technical requirements|must[- ]have qualifications)$|"
     r"^(?:required(?:\s+(?:skills|qualifications|experience))?|"
     r"minimum\s+qualifications?|requirements?|essential(?:\s+skills?)?|"
     r"mandatory(?:\s+skills?)?|"
@@ -26,6 +35,8 @@ _REQUIRED_HEADING = re.compile(
     re.IGNORECASE,
 )
 _PREFERRED_HEADING = re.compile(
+    r"^(?:nice[- ]to[- ]have(?:s| skills| qualifications)?|bonus points|"
+    r"additional skills that you might also bring)$|"
     r"^(?:preferred(?:\s+(?:skills|qualifications|experience))?|"
     r"nice\s+to\s+have|bonus|optional|added\s+advantage|desirable|"
     r"plus(?:\s+skills?)?|bonus(?:\s+skills?)?|"
@@ -315,7 +326,8 @@ def classify_skill_requirements(
                     heading, re.I,
                 )
             )
-            if not (_BULLET_PREFIX.match(line) or plain_list or unknown_label):
+            qualification = row and _QUALIFICATION_ROW.match(stripped_line)
+            if not (_BULLET_PREFIX.match(line) or plain_list or unknown_label or qualification):
                 section_kind = None
             for mention in row:
                 kind = _classify_mention(line, mention, row, offset, section_kind)
