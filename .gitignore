@@ -12,6 +12,12 @@ venv/
 !.env.example
 !.env.test.example
 
+# Private keys and credential bundles
+*.pem
+*.key
+*.p12
+*.pfx
+
 # Frontend
 node_modules/
 dist/

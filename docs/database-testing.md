@@ -81,7 +81,8 @@ Run them only after checking the dedicated database safeguards and local
 `.env.test` configuration above:
 
 ```powershell
-Set-Location C:\projects\career-lens-ai\backend
+# Run from the repository root.
+Set-Location .\backend
 $env:RUN_DATABASE_INTEGRATION_TESTS = "1"
 python -m pytest tests/integration/test_auth_registration_persistence.py tests/integration/test_auth_lifecycle.py -v
 Remove-Item Env:RUN_DATABASE_INTEGRATION_TESTS
@@ -97,7 +98,8 @@ connect to PostgreSQL. No development database or credentials are used.
 From PowerShell, in the backend directory:
 
 ```powershell
-Set-Location C:\projects\career-lens-ai\backend
+# Run from the repository root.
+Set-Location .\backend
 python -m pytest -q
 python -m pip check
 ```
@@ -106,7 +108,8 @@ These ordinary checks do not connect to PostgreSQL. To explicitly enable live
 tests against `career_lens_ai_test`:
 
 ```powershell
-Set-Location C:\projects\career-lens-ai\backend
+# Run from the repository root.
+Set-Location .\backend
 $env:RUN_DATABASE_INTEGRATION_TESTS = "1"
 python -m pytest tests/integration -v
 Remove-Item Env:RUN_DATABASE_INTEGRATION_TESTS
@@ -120,7 +123,8 @@ server or embedding model.
 To inspect the test database without changing it:
 
 ```powershell
-Set-Location C:\projects\career-lens-ai\backend
+# Run from the repository root.
+Set-Location .\backend
 python test_database_demo.py
 ```
 
