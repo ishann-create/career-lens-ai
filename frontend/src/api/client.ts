@@ -1,7 +1,7 @@
 import axios from 'axios'
 import type { AxiosRequestConfig, AxiosResponse } from 'axios'
 
-const DEFAULT_API_BASE_URL = 'http://localhost:8000'
+const DEVELOPMENT_API_BASE_URL = 'http://localhost:8000'
 const DEFAULT_REQUEST_TIMEOUT_MS = 120_000
 const CSRF_HEADER_NAME = import.meta.env.VITE_CSRF_HEADER_NAME?.trim() || 'X-CSRF-Token'
 const LOCAL_LOOPBACK_HOSTS = new Set(['localhost', '127.0.0.1'])
@@ -79,7 +79,15 @@ export function getRateLimitMessage(retryAfter: unknown): string {
 }
 
 function getApiBaseUrl(): string {
-  const configuredUrl = import.meta.env.VITE_API_BASE_URL?.trim() || DEFAULT_API_BASE_URL
+  const explicitUrl = import.meta.env.VITE_API_BASE_URL?.trim()
+  let configuredUrl = explicitUrl
+  if (!configuredUrl && import.meta.env.PROD) {
+    if (typeof window === 'undefined') {
+      throw new Error('A browser origin is required to configure the production API base URL.')
+    }
+    configuredUrl = window.location.origin
+  }
+  configuredUrl ||= DEVELOPMENT_API_BASE_URL
   let parsedUrl: URL
 
   try {
@@ -90,6 +98,17 @@ function getApiBaseUrl(): string {
 
   if (!['http:', 'https:'].includes(parsedUrl.protocol) || parsedUrl.username || parsedUrl.password || parsedUrl.search || parsedUrl.hash) {
     throw new Error('VITE_API_BASE_URL must be an HTTP or HTTPS URL without credentials, query parameters, or a fragment.')
+  }
+
+  if (parsedUrl.pathname !== '/' && parsedUrl.pathname !== '') {
+    throw new Error('VITE_API_BASE_URL must contain only an origin; API paths already include /api.')
+  }
+
+  if (
+    import.meta.env.PROD
+    && LOCAL_LOOPBACK_HOSTS.has(parsedUrl.hostname.toLowerCase())
+  ) {
+    throw new Error('Production VITE_API_BASE_URL cannot target a localhost address.')
   }
 
   // Host-only SameSite=Lax cookies are not sent cross-site on browser XHRs.

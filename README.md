@@ -67,6 +67,8 @@ The cloud-specific deployment review is in
 [cloud deployment readiness](docs/cloud-deployment-readiness.md).
 For the production container build, runtime configuration, health probes and
 separate migration procedure, see the [Docker deployment guide](docs/docker-deployment.md).
+For Vercel frontend routing and same-origin API proxy configuration, see the
+[Vercel frontend deployment guide](docs/vercel-frontend-deployment.md).
 
 ## Authentication and CSRF
 
